@@ -26,13 +26,16 @@
       "platform": "ios",
       "tests": [
         "OSGKeyboardTests/AccountAPIClientTests",
+        "OSGKeyboardTests/DebugAccountSessionHandoffTests",
         "OSGKeyboardTests/AccountCenterViewModelTests",
         "OSGKeyboardTests/AccountCreditPurchaseManagerTests",
         "OSGKeyboardTests/AccountSecurityPrimitiveTests",
         "OSGKeyboardTests/AccountSignInCoordinatorTests",
         "OSGKeyboardTests/AccountSnapshotLoaderTests",
         "OSGKeyboardTests/DeviceIntegrityTests",
-        "OSGKeyboardTests/ReferralProfileTests"
+        "OSGKeyboardTests/ReferralProfileTests",
+        "OSGKeyboardTests/InvitePosterTests",
+        "OSGKeyboardTests/ScreenBrightnessBoostTests"
       ]
     },
     "managed_gateway": {
@@ -81,6 +84,8 @@
         "OSGKeyboardTests/PolishStylePackTests",
         "OSGKeyboardTests/PolishStyleCorpusExportStoreTests",
         "OSGKeyboardTests/PolishStyleLearningServiceTests",
+        "OSGKeyboardTests/PersonalStyleLearningStateStoreTests",
+        "OSGKeyboardTests/PolishStylesL10nTests",
         "OSGKeyboardTests/LLMClientTests",
         "OSGKeyboardTests/TranscriptLanguageDetectorTests",
         "OSGKeyboardTests/AIModeLLMClientTests",
@@ -148,6 +153,7 @@
         "OSGKeyboardTests/FlowPiPLossReportGateTests",
         "OSGKeyboardTests/FlowSessionWarningReportGateTests",
         "OSGKeyboardTests/FlowHomePiPStatusPolicyTests",
+        "OSGKeyboardTests/HomeAccountSurfacePolicyTests",
         "OSGKeyboardTests/FlowPiPRecoveryPolicyTests",
         "OSGKeyboardTests/FlowAdaptiveDownsamplerTests",
         "OSGKeyboardTests/FlowSessionBridgeTests",
@@ -173,6 +179,7 @@
         "OSGKeyboardExtTests/CandidatePanelExpandTests",
         "OSGKeyboardExtTests/ClipboardSuggestionLifecycleTests",
         "OSGKeyboardExtTests/KeyboardStateTests",
+        "OSGKeyboardExtTests/DictationProgressTests",
         "OSGKeyboardExtTests/KeyboardUsageTypingTests",
         "OSGKeyboardExtTests/KeyboardSurfaceStateTests",
         "OSGKeyboardExtTests/KeyHitTestingTests",

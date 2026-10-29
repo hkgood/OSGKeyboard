@@ -10,7 +10,7 @@ struct KeyboardSurfaceRoot: View {
     @Environment(\.colorScheme) private var colorScheme
     @Namespace private var keyboardTabSelectionNamespace
 
-    @ObservedObject var state: KeyboardState
+    var state: KeyboardState
     @ObservedObject var typing: TypingSessionController
 
     var onInsert: (String) -> Void
@@ -38,9 +38,16 @@ struct KeyboardSurfaceRoot: View {
     static func height(
         for surface: KeyboardState.Surface,
         isIPad: Bool = false,
-        width: CGFloat = 0
+        width: CGFloat = 0,
+        isExpandedPhone: Bool = false,
+        isCompactHeightPhone: Bool = false
     ) -> CGFloat {
-        TypingSurfaceMetrics.contentHeight(isIPad: isIPad, width: width)
+        TypingSurfaceMetrics.contentHeight(
+            isIPad: isIPad,
+            width: width,
+            isExpandedPhone: isExpandedPhone,
+            isCompactHeightPhone: isCompactHeightPhone
+        )
     }
 
     var body: some View {

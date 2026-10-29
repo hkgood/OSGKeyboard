@@ -1,9 +1,9 @@
 // AccountRewardsCard.swift
 // OSGKeyboard · Main App
 //
-// Compact Home account surface. Signed-in users see the same credit progress
-// and invitation controls formerly shown in Settings; signed-out users see
-// the concrete free-credit paths before authenticating.
+// Quiet signed-in account summary on Home: credit progress plus invitation
+// controls. `HomeAccountSurfacePolicy` decides when it appears; signed-out and
+// problem states use `HomeAccountProblemCard` instead.
 
 import OSGKeyboardShared
 import SwiftUI
@@ -13,58 +13,14 @@ struct AccountRewardsCard: View {
     @EnvironmentObject private var coordinator: AccountSessionCoordinator
     @ObservedObject private var config = ProviderConfig.shared
 
+    /// BYOK users keep credits as account metadata, so the card says which
+    /// service is actually in use.
+    var showsOwnKeyNote = false
     let onOpenAccount: () -> Void
 
     var body: some View {
-        Group {
-            switch coordinator.sessionPhase {
-            case .restoring:
-                loadingContent("account.settings.restoring")
-            case .signedOut:
-                signedOutContent
-            case .signedIn:
-                signedInContent
-            }
-        }
-        .surfaceCard()
-        .task(id: coordinator.accountID) {
-            guard coordinator.isSignedIn else { return }
-            await coordinator.refreshAccountData()
-        }
-    }
-
-    private var signedOutContent: some View {
-        VStack(alignment: .leading, spacing: Spacing.md) {
-            HStack(alignment: .center, spacing: Spacing.md) {
-                Image(systemName: "gift")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(palette.textPrimary)
-                    .symbolRenderingMode(.monochrome)
-                    .frame(width: 38, height: 38)
-                    .background(
-                        palette.textPrimary.opacity(0.08),
-                        in: RoundedRectangle(
-                            cornerRadius: Radius.medium,
-                            style: .continuous
-                        )
-                    )
-
-                VStack(alignment: .leading, spacing: Spacing.xxs) {
-                    Text(AppL10n.string("account.signedOut.title"))
-                        .font(TypeStyle.headline)
-                        .foregroundStyle(palette.textPrimary)
-                    Text(AppL10n.string("account.signedOut.body"))
-                        .font(TypeStyle.footnote)
-                        .foregroundStyle(palette.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            AccountAppleAuthorizationButton(purpose: .signIn)
-                .disabled(coordinator.operation != nil)
-        }
-        .padding(Spacing.md)
+        signedInContent
+            .surfaceCard()
     }
 
     private var signedInContent: some View {
@@ -90,8 +46,16 @@ struct AccountRewardsCard: View {
             }
 
             Divider().background(palette.divider)
-            AccountReferralLinkView(viewModel: coordinator.referralProfile)
+            AccountReferralLinkView(
+                viewModel: coordinator.referralProfile,
+                session: signedInSession
+            )
         }
+    }
+
+    private var signedInSession: AccountSession? {
+        guard case let .signedIn(session) = coordinator.sessionPhase else { return nil }
+        return session
     }
 
     private func creditSummary(_ snapshot: AccountCenterSnapshot) -> some View {
@@ -106,6 +70,11 @@ struct AccountRewardsCard: View {
                         Text(AppL10n.string("account.credits.balance"))
                             .font(TypeStyle.caption)
                             .foregroundStyle(palette.textSecondary)
+                        if showsOwnKeyNote {
+                            Text(AppL10n.string("home.account.usingOwnKey"))
+                                .font(TypeStyle.caption2)
+                                .foregroundStyle(palette.textTertiary)
+                        }
                     }
 
                     Spacer(minLength: Spacing.xs)
@@ -185,6 +154,9 @@ struct AccountRewardsCard: View {
 private struct AccountReferralLinkView: View {
     @Environment(\.themePalette) private var palette
     @ObservedObject var viewModel: ReferralProfileViewModel
+    let session: AccountSession?
+
+    @State private var isCodeEntryPresented = false
 
     var body: some View {
         Group {
@@ -217,12 +189,27 @@ private struct AccountReferralLinkView: View {
     private func loadedContent(_ profile: ReferralProfile) -> some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
             HStack(spacing: Spacing.md) {
-                Text(AppL10n.string("account.referral.equalRewardDescription"))
-                    .font(TypeStyle.body.weight(.bold))
-                    .foregroundStyle(palette.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(AppL10n.string(
+                    showsCodeEntry(profile)
+                        ? "account.referral.codeEntry.windowDescription"
+                        : "account.referral.equalRewardDescription"
+                ))
+                .font(TypeStyle.body.weight(.bold))
+                .foregroundStyle(palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: Spacing.xs)
-                AccountInvitationButton(invitationURL: profile.code.inviteURL)
+                if showsCodeEntry(profile) {
+                    // Inviting stays reachable from the bottom of the sheet.
+                    ReferralCodeEntryButton(
+                        isPresented: $isCodeEntryPresented,
+                        invitation: profile.code
+                    )
+                } else {
+                    AccountInvitationButton(
+                        invitationURL: profile.code.inviteURL,
+                        shortCode: profile.code.displayShortCode
+                    )
+                }
             }
 
             if viewModel.isRefreshing {
@@ -237,6 +224,15 @@ private struct AccountReferralLinkView: View {
                 retryRow(messageKey: refreshErrorKey, actionKey: "account.retry")
             }
         }
+    }
+
+    /// New accounts that can still bind an inviter see "I have a code" in
+    /// place of Invite. The open sheet keeps the button mounted, so a
+    /// redemption that closes the window cannot tear the sheet down mid-confirmation.
+    private func showsCodeEntry(_ profile: ReferralProfile) -> Bool {
+        if isCodeEntryPresented { return true }
+        guard let session else { return false }
+        return ReferralBindingWindow.isOpen(for: session, profile: profile)
     }
 
     private func retryRow(
