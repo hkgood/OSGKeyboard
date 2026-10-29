@@ -44,8 +44,12 @@ static void OSGSwizzledKeyboardChanged(id self, SEL _cmd, id change, id completi
     NSString *detail = change ? NSStringFromClass([change class]) : @"change=nil";
 
     os_unfair_lock_lock(&sLock);
-    // 读不到 ID 的回调同样覆盖旧值：宿主已经变了，旧 ID 不能再用。
-    sLastCapturedBundleId = bundleId.length > 0 ? bundleId : nil;
+    // 只在读到有效 ID 时更新。读不到 ID 的回调（焦点切换、空事件）不再清掉已拿到的值：
+    // 之前“最后一个事件为准”会让一次空回调把正确的宿主抹掉，是识别忽有忽无的来源之一。
+    // 宿主真的变了，由键盘收起时的 invalidateCapturedBundleId 作废旧值。
+    if (bundleId.length > 0) {
+        sLastCapturedBundleId = bundleId;
+    }
     OSGHostArbiterCaptureHandler handler = sHandler;
     os_unfair_lock_unlock(&sLock);
     if (handler) {

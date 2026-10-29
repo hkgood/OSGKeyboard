@@ -855,6 +855,11 @@
 
 /* 冷启动 / 会话错误（用户可见文案不出现「画中画」） */
 "flow.coldStart.error.audioTimeout" = "麦克风未能及时就绪，可能正被通话或其他 App 占用。请稍后重试。";
+
+/* 键盘跳转后无法自动返回时的提示：指向 iOS 左上角的系统返回按钮 */
+"flow.returnTip.message" = "点击返回，立即使用";
+"flow.returnTip.arrowHint" = "点这里返回";
+"flow.returnTip.a11y.hint" = "轻点关闭提示。";
 "flow.session.error.unsupported" = "此设备无法维持语音会话。";
 "flow.session.error.hostNotReady" = "语音会话尚未就绪，请留在 App 内稍后重试。";
 "flow.session.error.notPossible" = "系统暂时无法启动语音会话，请保持 App 在前台后重试。";

@@ -855,6 +855,11 @@
 
 /* Cold-start / session errors (never say Picture in Picture to the user) */
 "flow.coldStart.error.audioTimeout" = "The microphone did not become ready in time. It may be busy in another app. Please try again.";
+
+/* Shown after a keyboard handoff when we cannot return automatically: points at iOS's top-left back control. */
+"flow.returnTip.message" = "Tap back, start right away";
+"flow.returnTip.arrowHint" = "Tap here to go back";
+"flow.returnTip.a11y.hint" = "Double-tap to dismiss the tip.";
 "flow.session.error.unsupported" = "This device cannot keep a voice session alive.";
 "flow.session.error.hostNotReady" = "The voice session is not ready yet. Stay in the app and try again.";
 "flow.session.error.notPossible" = "The system cannot start the voice session right now. Keep the app in the foreground and try again.";
