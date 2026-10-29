@@ -19,7 +19,8 @@ typedef void (^OSGHostArbiterCaptureHandler)(NSString *_Nullable bundleId, NSStr
 /// 钩子是否已成功安装（私有类或方法不存在时为 NO）。
 @property (class, nonatomic, readonly) BOOL isInstalled;
 
-/// 最近一次回调读到的宿主 bundle ID；回调读不到或已作废时为 nil。线程安全。
+/// 最近一次回调读到的有效宿主 bundle ID；从未读到或已作废时为 nil。线程安全。
+/// 读不到 ID 的空回调不会清掉它，只有 invalidateCapturedBundleId 会。
 @property (class, nonatomic, readonly, nullable) NSString *lastCapturedBundleId;
 
 /// 作废上一次的识别结果（键盘收起时调用，避免把上一个宿主当成当前宿主）。

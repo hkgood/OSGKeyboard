@@ -88,7 +88,16 @@ struct MainAppRoot: View {
             palette.background
                 .ignoresSafeArea()
             mainContent
+
+            // After a keyboard handoff we could not auto-return from: point the
+            // user at the system's back control.
+            if flowManager.isReturnTipVisible {
+                ReturnTipOverlay { flowManager.dismissReturnTip() }
+                    .transition(.opacity)
+                    .zIndex(10)
+            }
         }
+        .animation(.easeOut(duration: 0.2), value: flowManager.isReturnTipVisible)
         .environment(\.locale, config.uiLanguage.swiftUILocale)
         .environmentObject(flowManager)
         .environmentObject(accountSession)

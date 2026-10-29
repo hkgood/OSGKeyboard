@@ -28,7 +28,7 @@ OSGKeyboard is an AI voice keyboard for iPhone, iPad, and Mac: say it and it's t
 
 > The public Mac DMG is the signed and notarized historical version 1.1. The macOS target in this repository has moved forward with the 2.2 codebase; build with Xcode 26 for the latest source capabilities.
 >
-> The repository version follows [`project.yml`](./project.yml) (2.1.6, build 131). The `2.1.6` and later entries in CHANGELOG are already reflected in the capability descriptions below.
+> The repository version follows [`project.yml`](./project.yml) (2.1.6, build 132). The `2.1.6` and later entries in CHANGELOG are already reflected in the capability descriptions below.
 
 ## One keyboard, four ways to input
 

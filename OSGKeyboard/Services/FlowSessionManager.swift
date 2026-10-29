@@ -259,6 +259,10 @@ final class FlowSessionManager: ObservableObject {
     /// Throttles AI-mode LLM draft writes into App Group.
     private var aiAnswerStreamThrottle = AIAnswerStreamThrottle()
     /// Published so Home / debug UI can show "recording" instead of a false "ready".
+    /// True while the "tap the ‹ at the top-left to go back" tip should show: the
+    /// session is ready after a keyboard handoff but we could not return to the
+    /// previous app ourselves. Cleared when the user leaves the app or taps it.
+    @Published private(set) var isReturnTipVisible = false
     @Published private(set) var isUtteranceRecording = false
     /// True from `stopped` until the result/error is written back to App Group.
     @Published private(set) var isUtteranceProcessing = false
@@ -286,6 +290,8 @@ final class FlowSessionManager: ObservableObject {
     private var isAppForeground = false
     /// True while handling a keyboard-initiated `startflow` cold start.
     private var isColdStartHandoff = false
+    /// Drives the retrying "return to the previous app" attempts after a handoff.
+    private var autoReturnTask: Task<Void, Never>?
     /// User intent outlives a transient PiP loss; only explicit teardown clears it.
     private var wantsActiveSession = false
     /// Invalidates late async completions after retry, stop, or process teardown.
@@ -487,7 +493,15 @@ final class FlowSessionManager: ObservableObject {
             if isActive {
                 endSession()
             } else {
+                // `clearFlowState()` also wipes the pending host id. On a cold
+                // `startflow` launch after a force-quit the keyboard has already
+                // recorded where to return to; keep it or auto-return has nothing
+                // to return to.
+                let pendingHost = FlowSessionBridge.pendingHostBundleId()
                 FlowSessionBridge.clearFlowState()
+                if let pendingHost {
+                    FlowSessionBridge.setPendingHostBundleId(pendingHost)
+                }
             }
             debug("reconciled zombie persisted Flow state")
         case .clearOrphanedRecording(let orphaned):
@@ -607,6 +621,8 @@ final class FlowSessionManager: ObservableObject {
         pipRecoveryOperation &+= 1
         pipLifecycleState = .inactive
         isColdStartHandoff = false
+        autoReturnTask?.cancel()
+        autoReturnTask = nil
         startTask?.cancel()
         startTask = nil
         startupAudioHealthTask?.cancel()
@@ -693,6 +709,8 @@ final class FlowSessionManager: ObservableObject {
         pipRecoveryOperation &+= 1
         pipLifecycleState = .inactive
         isColdStartHandoff = false
+        autoReturnTask?.cancel()
+        autoReturnTask = nil
         startTask?.cancel()
         startTask = nil
         startupAudioHealthTask?.cancel()
@@ -785,6 +803,11 @@ final class FlowSessionManager: ObservableObject {
             } else if wantsActiveSession {
                 pausePiPRecoveryUntilForeground()
             }
+            // The user left (by our auto-return or on their own): stop retrying
+            // and drop the tip so it is not still showing on their next visit.
+            autoReturnTask?.cancel()
+            autoReturnTask = nil
+            dismissReturnTip()
             if isColdStartHandoff {
                 completeColdStartHandoff()
             }
@@ -1511,25 +1534,67 @@ final class FlowSessionManager: ObservableObject {
             return
         }
 
-        let hostEntry = HostReturnService.pendingHostEntry()
-        guard hostEntry != nil else {
+        // Honor the user's "return to the previous app" preference. When it is
+        // off we never jump back on our own, but the tip still tells the user
+        // how to go back themselves.
+        guard FlowSessionPolicy.skipAppSwitch() else {
+            presentReturnTip(reason: "autoReturnDisabled")
             completeColdStartHandoff()
             return
         }
-        scheduleAutoReturnToHostIfNeeded(hostEntry: hostEntry)
+        scheduleAutoReturnToHost()
     }
 
-    private func scheduleAutoReturnToHostIfNeeded(hostEntry: HostAppEntry?) {
-        let skipSwitch = true
-        guard skipSwitch, hostEntry != nil else { return }
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 450_000_000)
-            guard let self, self.isColdStartHandoff, self.isActive,
-                  FlowSessionBridge.isHostReady() else { return }
-            if HostReturnService.openPendingHostIfPossible() {
-                self.completeColdStartHandoff()
+    /// Tries to return to the previous app, retrying a few times. The host id the
+    /// keyboard recorded can arrive a moment after the session is ready, and the
+    /// first `open` can lose a race with PiP settling — one shot was brittle.
+    ///
+    /// The tip goes up as soon as we know there is nowhere to return to, and also
+    /// once every attempt has failed. If a later attempt does succeed, the app
+    /// moves to the background and the tip is cleared with it.
+    private func scheduleAutoReturnToHost() {
+        autoReturnTask?.cancel()
+        autoReturnTask = Task { @MainActor [weak self] in
+            for delay in FlowHandoffPolicy.hostReturnRetryDelays {
+                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                guard let self, !Task.isCancelled, self.isActive, self.isAppForeground else {
+                    return
+                }
+                // Not ready (yet): no point leaving, and "use it now" would be a lie.
+                guard FlowSessionBridge.isHostReady() else { continue }
+
+                switch await HostReturnService.openPendingHost() {
+                case .opened:
+                    self.traceState("autoReturn.opened")
+                    self.completeColdStartHandoff()
+                    return
+                case .noTarget:
+                    // Nothing to return to — guide the user now, keep retrying
+                    // in case the keyboard's late binding lands.
+                    self.presentReturnTip(reason: "noTarget")
+                case .openFailed:
+                    self.traceState("autoReturn.openFailed")
+                }
             }
+            guard let self, !Task.isCancelled, self.isActive, self.isAppForeground else {
+                return
+            }
+            self.presentReturnTip(reason: "retriesExhausted")
+            self.completeColdStartHandoff()
         }
+    }
+
+    private func presentReturnTip(reason: String) {
+        guard !isReturnTipVisible else { return }
+        isReturnTipVisible = true
+        traceState("returnTip.shown", extra: "reason=\(reason)")
+    }
+
+    /// Hides the tip (user tapped it, or the app left the foreground).
+    func dismissReturnTip() {
+        guard isReturnTipVisible else { return }
+        isReturnTipVisible = false
+        traceState("returnTip.dismissed")
     }
 
     /// Actively rebuilds the audio pipeline after a failed cold start instead

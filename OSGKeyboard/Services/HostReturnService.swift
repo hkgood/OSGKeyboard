@@ -11,35 +11,42 @@ import OSGKeyboardShared
 import UIKit
 
 enum HostReturnService {
-    /// Attempts to return to the pending host app. Clears the pending bundle id on success.
+    /// Result of one return attempt. Callers retry on everything except `.opened`.
+    enum Outcome: String {
+        /// iOS reported the host app was actually opened.
+        case opened
+        /// No usable return target (host not recorded, or not in the whitelist).
+        case noTarget
+        /// A target exists but iOS refused / failed to open it.
+        case openFailed
+    }
+
+    /// Attempts to return to the pending host app and waits for iOS's *real*
+    /// answer. Clears the pending bundle id only when the open succeeded, so a
+    /// failed attempt can be retried with the same target.
+    ///
+    /// Re-reads the App Group first: the keyboard process wrote the target (and
+    /// may still be late-binding it), so a cached value here can be stale.
     @MainActor
-    static func openPendingHostIfPossible() -> Bool {
+    static func openPendingHost() async -> Outcome {
+        FlowSessionBridge.reloadFromDisk()
         let bundleId = FlowSessionBridge.pendingHostBundleId()
         guard let entry = HostAppURLRegistry.lookup(bundleId: bundleId),
               let url = entry.returnURL else {
-            logReturn(bundleId: bundleId, outcome: "no-entry")
-            return false
+            logReturn(bundleId: bundleId, outcome: Outcome.noTarget.rawValue)
+            return .noTarget
         }
-        UIApplication.shared.open(url, options: [:]) { success in
-            logReturn(bundleId: bundleId, outcome: success ? "opened" : "open-failed")
-            if success {
-                FlowSessionBridge.clearPendingHostBundleId()
+        let success = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            UIApplication.shared.open(url, options: [:]) { opened in
+                continuation.resume(returning: opened)
             }
         }
-        return true
-    }
-
-    @MainActor
-    static func openHost(entry: HostAppEntry) -> Bool {
-        guard let url = entry.returnURL else {
-            return false
+        let outcome: Outcome = success ? .opened : .openFailed
+        logReturn(bundleId: bundleId, outcome: outcome.rawValue)
+        if success {
+            FlowSessionBridge.clearPendingHostBundleId()
         }
-        UIApplication.shared.open(url, options: [:]) { success in
-            if success {
-                FlowSessionBridge.clearPendingHostBundleId()
-            }
-        }
-        return true
+        return outcome
     }
 
     @MainActor
