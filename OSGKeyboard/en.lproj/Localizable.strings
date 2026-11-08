@@ -286,6 +286,7 @@
 "settings.systemPrompt.edit" = "Edit system prompt";
 "settings.systemPrompt.hint" = "Used by the cloud LLM when polishing your dictation. Local engine skips this step.";
 "settings.about.title" = "About";
+"settings.filing.accessibilityHint" = "Opens the MIIT filing system";
 "settings.version.title" = "Version";
 "settings.diagnostics.title" = "Startup Diagnostics";
 "settings.diagnostics.section" = "Saved Reports";
@@ -654,9 +655,9 @@
 "skills.extractConclusions.name" = "Extract conclusions";
 "skills.extractConclusions.description" = "Pull out decisions, conclusions, and next steps from long text.";
 "skills.translate.name" = "Translate";
-"skills.translate.description" = "Translate copied text in another language into the device's current primary system language.";
-"skills.translateToTarget.name" = "Translate to Target Language";
-"skills.translateToTarget.description" = "Translate copied text in your device language into the translation target language set in Settings. Hidden while translation is off.";
+"skills.translate.description" = "Translate copied text both ways: text in another language into your device language, and text in your device language into the target language set here.";
+"skills.translate.target.title" = "Target language";
+"skills.translate.target.footer" = "Copied text in another language is translated into your device language. Copied text in your device language is translated into this language. Independent from voice input's \"Polish then translate\".";
 "skills.polishOriginal.name" = "Polish";
 "skills.polishOriginal.description" = "For copied text in another language: fix grammar, improve wording, and polish it while keeping the original language.";
 "skills.acceptInvitation.name" = "Accept invitation";
@@ -756,6 +757,10 @@
 "personalReplyStyle.newSinceLast" = "New since last generation: %lld / %lld characters";
 "personalReplyStyle.regenerate" = "Regenerate";
 "personalReplyStyle.regenerating" = "Regenerating…";
+"personalReplyStyle.delete" = "Delete Personal Style";
+"personalReplyStyle.delete.hint" = "Deleting lets you generate a brand-new style from all of your dictation history, instead of building on this one.";
+"personalReplyStyle.delete.confirmTitle" = "Delete your personal style?";
+"personalReplyStyle.delete.confirmMessage" = "AI replies stop using it until you generate a new one. Your dictation history is not affected.";
 "personalReplyStyle.privacy" = "Sent to your configured AI only when you generate. Review and edit before saving.";
 "personalReplyStyle.limit" = "Delete a custom style before generating another one.";
 "personalReplyStyle.error.title" = "Couldn’t Generate Style";

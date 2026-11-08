@@ -41,7 +41,7 @@ public enum ClipboardSkillSemanticRanker {
         analysis: ClipboardSemanticAnalysis,
         uiLanguage _: AppUILanguage,
         preferredLanguages: [String] = Locale.preferredLanguages,
-        translationTargetLocaleId: String = TranslationLanguageCatalog.offLocaleId
+        translationTargetLocaleId: String = TranslationLanguageCatalog.autoLocaleId
     ) -> [AIClipboardSkill] {
         guard skills.count > 1 else { return skills }
         return sorted(
@@ -64,7 +64,7 @@ public enum ClipboardSkillSemanticRanker {
         uiLanguage _: AppUILanguage,
         limit: Int,
         preferredLanguages: [String] = Locale.preferredLanguages,
-        translationTargetLocaleId: String = TranslationLanguageCatalog.offLocaleId
+        translationTargetLocaleId: String = TranslationLanguageCatalog.autoLocaleId
     ) -> [AIClipboardSkill] {
         guard limit > 0 else { return [] }
         var scores = relevanceScores(
@@ -164,10 +164,12 @@ public enum ClipboardSkillSemanticRanker {
             preferredLanguages: preferredLanguages
         ), canTranslateToTarget(
             from: analysis.language,
-            translationTargetLocaleId: translationTargetLocaleId
+            translationTargetLocaleId: translationTargetLocaleId,
+            preferredLanguages: preferredLanguages
         ) {
-            // Device-language text: offer the user's configured target language.
-            boost(AIClipboardSkillCatalog.translateToTargetID, 225)
+            // Device-language text: the same Translate skill, now heading for the
+            // target language set in its detail page.
+            boost(AIClipboardSkillCatalog.translateID, 225)
         }
 
         if analysis.hasAddress {
@@ -425,19 +427,22 @@ public enum ClipboardSkillSemanticRanker {
         )
     }
 
-    /// "Translate to <target>" needs a real target that differs from the
+    /// Translating device-language text needs a target that differs from the
     /// copy's own language; translating into the same language is a no-op.
+    /// `auto` / stale values resolve to the device-language default first.
     private static func canTranslateToTarget(
         from language: ClipboardLanguageLabel?,
-        translationTargetLocaleId: String
+        translationTargetLocaleId: String,
+        preferredLanguages: [String]
     ) -> Bool {
-        guard let language,
-              !TranslationLanguageCatalog.isOff(translationTargetLocaleId) else {
-            return false
-        }
+        guard let language else { return false }
+        let target = TranslationLanguageCatalog.resolveClipboardTargetId(
+            translationTargetLocaleId,
+            preferredLanguages: preferredLanguages
+        )
         return !SystemLanguageResolver.isSameLanguage(
             sourceIdentifier: language.identifier,
-            targetIdentifier: translationTargetLocaleId
+            targetIdentifier: target
         )
     }
 

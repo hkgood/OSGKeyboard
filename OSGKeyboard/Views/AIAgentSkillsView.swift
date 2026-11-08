@@ -492,6 +492,9 @@ private struct SkillDetailView: View {
                     .font(TypeStyle.body)
                     .foregroundStyle(palette.textSecondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                if isTranslateSkill {
+                    ClipboardTranslationTargetRow(config: config)
+                }
                 promptBlock
                 thinkingRow
                 skillActions
@@ -507,6 +510,11 @@ private struct SkillDetailView: View {
                 }
             }
         }
+    }
+
+    /// The Translate skill owns the clipboard translation target language.
+    private var isTranslateSkill: Bool {
+        AIClipboardSkillCatalog.canonicalID(for: skill.id) == AIClipboardSkillCatalog.translateID
     }
 
     private var skillDescription: String {
@@ -525,7 +533,7 @@ private struct SkillDetailView: View {
         AIClipboardSkillCatalog.instruction(
             for: skill,
             locale: config.uiLanguage.resolvedLanguageCode() == "zh-Hans" ? "zh" : "en",
-            translationTargetLocaleId: config.translationTargetLocaleId
+            translationTargetLocaleId: config.clipboardTranslationTargetLocaleId
         )
     }
 

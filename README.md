@@ -28,7 +28,7 @@ OSGKeyboard 是面向 iPhone、iPad 与 Mac 的 AI 语音键盘：开口即文�
 
 > 公开下载的 Mac DMG 是已签名并公证的历史版本 1.1。仓库中的 macOS target 随整体源码演进到 2.2；最新源码能力请用 Xcode 26 构建。
 >
-> 当前仓库版本以 [`project.yml`](./project.yml) 为准（`2.1.6` · build 132）。CHANGELOG 中 `2.1.6` 及更新的条目已经包含在本 README 的能力描述中。
+> 当前仓库版本以 [`project.yml`](./project.yml) 为准（`2.1.6` · build 133）。CHANGELOG 中 `2.1.6` 及更新的条目已经包含在本 README 的能力描述中。
 
 ## 一把键盘，四种输入方式
 

@@ -24,6 +24,10 @@ public struct PolishStyleLearningPriorEvidence: Codable, Equatable, Sendable {
     public let cumulativeASREffectiveCharacterCount: Int
     public let cumulativeReplyExampleCount: Int
     public let cumulativeReplyFinalEditCount: Int
+    /// Overall confidence of the saved generation, the floor the next
+    /// incremental relearn builds on. Nil only for records saved before it was
+    /// tracked; `PersonalStyleLearningStateStore` backfills it from the pack.
+    public var confidence: Double?
 }
 
 /// A reviewed pack plus the evidence to persist once the user saves it.
@@ -69,7 +73,13 @@ public final class PersonalStyleLearningStateStore {
                 <= Self.generatedAtTolerance else {
             return nil
         }
-        return record.prior
+        // Records saved before confidence was tracked take it from the pack
+        // they belong to, so the first relearn after an update is protected too.
+        var prior = record.prior
+        if prior.confidence == nil {
+            prior.confidence = pack.learningMetadata?.confidence
+        }
+        return prior
     }
 
     /// Only one personal style is learned at a time, so a save replaces any

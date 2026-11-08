@@ -286,6 +286,7 @@
 "settings.systemPrompt.edit" = "编辑系统提示";
 "settings.systemPrompt.hint" = "云端润色时使用。本地识别模式不会用到此提示词。";
 "settings.about.title" = "关于";
+"settings.filing.accessibilityHint" = "打开工信部备案系统";
 "settings.version.title" = "版本";
 "settings.diagnostics.title" = "启动诊断";
 "settings.diagnostics.section" = "已保存报告";
@@ -654,9 +655,9 @@
 "skills.extractConclusions.name" = "提取结论";
 "skills.extractConclusions.description" = "从长文提取决定、结论和下一步。";
 "skills.translate.name" = "翻译";
-"skills.translate.description" = "将不同语言的复制文本翻译为设备当前的首选系统语言。";
-"skills.translateToTarget.name" = "翻译为目标语言";
-"skills.translateToTarget.description" = "将设备语言的复制文本翻译为「设置」中的翻译目标语言；翻译关闭时不显示。";
+"skills.translate.description" = "双向翻译复制的文本：其他语言译为设备语言；设备语言译为在此设置的目标语言。";
+"skills.translate.target.title" = "目标语言";
+"skills.translate.target.footer" = "复制的文字是其他语言时，翻译为设备语言；是设备语言时，翻译为这里选择的语言。与语音输入的「润色后翻译」互不影响。";
 "skills.polishOriginal.name" = "优化";
 "skills.polishOriginal.description" = "针对其他语言的复制文本：纠正语法、优化措辞并润色，结果保持原语言。";
 "skills.acceptInvitation.name" = "接受邀约";
@@ -756,6 +757,10 @@
 "personalReplyStyle.newSinceLast" = "自上次生成后新增 %lld / %lld 字";
 "personalReplyStyle.regenerate" = "重新生成";
 "personalReplyStyle.regenerating" = "重新生成中…";
+"personalReplyStyle.delete" = "删除个人风格";
+"personalReplyStyle.delete.hint" = "删除后，可以用全部听写历史重新生成一个全新的风格，而不是在当前风格基础上继续学习。";
+"personalReplyStyle.delete.confirmTitle" = "删除你的个人风格？";
+"personalReplyStyle.delete.confirmMessage" = "在生成新风格之前，AI 回复将不再使用它。你的听写历史不受影响。";
 "personalReplyStyle.privacy" = "仅在生成时发送给你配置的 AI，保存前可预览和修改。";
 "personalReplyStyle.limit" = "请先删除一个自定义风格，再生成新风格。";
 "personalReplyStyle.error.title" = "无法生成风格";

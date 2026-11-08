@@ -65,6 +65,10 @@ public struct ClipboardReplyFeedbackRecord: Codable, Equatable, Identifiable, Se
     public var outcome: Outcome
     public var finalText: String?
     public var finalRevision: Int64?
+    /// When `finalText` was last recorded. Nil for records saved before it was
+    /// tracked and for choices that were never edited. Lets a relearn treat a
+    /// late edit of an old choice as new evidence.
+    public var finalEditedAt: Date?
 
     public init(
         id: UUID = UUID(),
@@ -76,7 +80,8 @@ public struct ClipboardReplyFeedbackRecord: Codable, Equatable, Identifiable, Se
         answerID: UUID? = nil,
         outcome: Outcome = .awaitingSelection,
         finalText: String? = nil,
-        finalRevision: Int64? = nil
+        finalRevision: Int64? = nil,
+        finalEditedAt: Date? = nil
     ) {
         self.id = id
         self.createdAt = createdAt
@@ -88,6 +93,7 @@ public struct ClipboardReplyFeedbackRecord: Codable, Equatable, Identifiable, Se
         self.outcome = outcome
         self.finalText = finalText
         self.finalRevision = finalRevision
+        self.finalEditedAt = finalEditedAt
     }
 
     public var selectedCandidate: ClipboardReplyCandidateSnapshot? {
@@ -198,7 +204,8 @@ public final class ClipboardReplyFeedbackStore {
                     selection: .contextual,
                     finalEdit: finalText,
                     createdAt: record.createdAt,
-                    styleID: record.styleID
+                    styleID: record.styleID,
+                    modifiedAt: record.finalEditedAt
                 )
             }
             let selection: PolishStyleReplySelection
@@ -220,7 +227,8 @@ public final class ClipboardReplyFeedbackStore {
                 selection: selection,
                 finalEdit: record.finalText,
                 createdAt: record.createdAt,
-                styleID: record.styleID
+                styleID: record.styleID,
+                modifiedAt: record.finalEditedAt
             )
         }
     }
@@ -305,7 +313,8 @@ public final class ClipboardReplyFeedbackStore {
     public func recordFinalEdit(
         answerID: UUID,
         text: String,
-        revision: Int64
+        revision: Int64,
+        now: Date = Date()
     ) {
         guard revision > 0,
               let finalText = acceptedBoundedText(
@@ -321,6 +330,7 @@ public final class ClipboardReplyFeedbackStore {
         }
         next[index].finalText = finalText
         next[index].finalRevision = revision
+        next[index].finalEditedAt = now
         persist(next)
     }
 

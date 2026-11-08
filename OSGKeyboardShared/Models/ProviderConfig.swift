@@ -209,6 +209,23 @@ public final class ProviderConfig: ObservableObject {
             persistConfiguration(postConfigChanged: true)
         }
     }
+    /// Target language of the clipboard Translate skill — owned by that skill's
+    /// detail page and independent from the dictation target above. `"auto"`
+    /// until the user picks one; read the concrete language through
+    /// `resolvedClipboardTranslationTargetLocaleId`.
+    @Published public var clipboardTranslationTargetLocaleId: String {
+        didSet {
+            guard !isApplyingConfiguration,
+                  clipboardTranslationTargetLocaleId != configuration.clipboardTranslationTargetLocaleId
+            else { return }
+            configuration.clipboardTranslationTargetLocaleId = clipboardTranslationTargetLocaleId
+            persistConfiguration(postConfigChanged: true)
+        }
+    }
+    /// Concrete clipboard translation target after applying the device-language default.
+    public var resolvedClipboardTranslationTargetLocaleId: String {
+        TranslationLanguageCatalog.resolveClipboardTargetId(clipboardTranslationTargetLocaleId)
+    }
     /// Which hand the user holds the phone with — mirrors to the keyboard
     /// extension so delete / space can swap on the bottom row.
     @Published public var handednessPreference: HandednessPreference {
@@ -479,6 +496,7 @@ public final class ProviderConfig: ObservableObject {
         hasAcknowledgedCloudSharing = configuration.hasAcknowledgedCloudSharing
         uiLanguage = configuration.uiLanguage
         translationTargetLocaleId = configuration.translationTargetLocaleId
+        clipboardTranslationTargetLocaleId = configuration.clipboardTranslationTargetLocaleId
         handednessPreference = configuration.handednessPreference
         keyboardHapticIntensity = configuration.keyboardHapticIntensity
         polishIntensity = configuration.polishIntensity
@@ -596,6 +614,7 @@ public final class ProviderConfig: ObservableObject {
         hasAcknowledgedCloudSharing = fresh.hasAcknowledgedCloudSharing
         uiLanguage = fresh.uiLanguage
         translationTargetLocaleId = fresh.translationTargetLocaleId
+        clipboardTranslationTargetLocaleId = fresh.clipboardTranslationTargetLocaleId
         handednessPreference = fresh.handednessPreference
         keyboardHapticIntensity = fresh.keyboardHapticIntensity
         polishIntensity = fresh.polishIntensity

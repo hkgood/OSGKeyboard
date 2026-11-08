@@ -39,6 +39,7 @@ public struct AppGroupPersistor {
         // startup; `refreshRuntimeFlags` keeps the chip in sync while
         // the keyboard stays open.
         state.translationTargetLocaleId = store.translationTargetLocaleId
+        state.clipboardTranslationTargetLocaleId = store.clipboardTranslationTargetLocaleId
         state.handednessPreference = store.handednessPreference
         state.clipboardHistoryEnabled = store.clipboardHistoryEnabled
         state.clipboardCandidateBarEnabled = store.clipboardCandidateBarEnabled
@@ -102,6 +103,8 @@ public struct AppGroupPersistor {
         if !shouldProtectTranslation {
             state.translationTargetLocaleId = store.translationTargetLocaleId
         }
+        // Written only from the host's skill detail page, so it needs no chip-write guard.
+        state.clipboardTranslationTargetLocaleId = store.clipboardTranslationTargetLocaleId
         state.handednessPreference = store.handednessPreference
         state.clipboardHistoryEnabled = store.clipboardHistoryEnabled
         state.clipboardCandidateBarEnabled = store.clipboardCandidateBarEnabled

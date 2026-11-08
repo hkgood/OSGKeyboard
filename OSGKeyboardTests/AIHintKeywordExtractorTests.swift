@@ -140,7 +140,9 @@ final class AIClipboardSkillTests: XCTestCase {
         )
     }
 
-    func testTranslateUsesPrimarySystemLanguage() {
+    /// One prompt, both directions: foreign text → the device language, device
+    /// language → the skill's target.
+    func testTranslateNamesDeviceLanguageAndConfiguredTarget() {
         let prompt = AIClipboardSkillCatalog.instruction(
             skillID: AIClipboardSkillCatalog.translateID,
             locale: "zh",
@@ -148,19 +150,46 @@ final class AIClipboardSkillTests: XCTestCase {
             preferredLanguages: ["de-DE"]
         )
         XCTAssertTrue(prompt.contains("German"))
-        XCTAssertFalse(prompt.contains("Japanese"))
+        XCTAssertTrue(prompt.contains("Japanese"))
         XCTAssertTrue(prompt.contains("原样输出"))
     }
 
-    func testTranslateUsesSystemLanguageWhenPostTranslationIsOff() {
-        let prompt = AIClipboardSkillCatalog.instruction(
+    func testTranslateFallsBackToDeviceLanguageDefaultTarget() {
+        // Chinese system, nothing chosen → English.
+        let zhSystem = AIClipboardSkillCatalog.instruction(
             skillID: AIClipboardSkillCatalog.translateID,
             locale: "en",
-            translationTargetLocaleId: TranslationLanguageCatalog.offLocaleId,
-            preferredLanguages: ["ja-JP"]
+            translationTargetLocaleId: TranslationLanguageCatalog.autoLocaleId,
+            preferredLanguages: ["zh-Hans-CN"]
         )
-        XCTAssertTrue(prompt.contains("Japanese"))
-        XCTAssertTrue(prompt.contains("system language"))
+        XCTAssertTrue(zhSystem.contains("Simplified Chinese"))
+        XCTAssertTrue(zhSystem.contains("English"))
+
+        // English system, nothing chosen → Simplified Chinese.
+        let enSystem = AIClipboardSkillCatalog.instruction(
+            skillID: AIClipboardSkillCatalog.translateID,
+            locale: "en",
+            translationTargetLocaleId: TranslationLanguageCatalog.autoLocaleId,
+            preferredLanguages: ["en-US"]
+        )
+        XCTAssertTrue(enSystem.contains("Simplified Chinese"))
+        XCTAssertTrue(enSystem.contains("English"))
+    }
+
+    func testLegacyTranslateToTargetIDRendersTheMergedTranslatePrompt() {
+        let legacy = AIClipboardSkillCatalog.instruction(
+            skillID: AIClipboardSkillCatalog.translateToTargetID,
+            locale: "en",
+            translationTargetLocaleId: "ja",
+            preferredLanguages: ["zh-Hans"]
+        )
+        let merged = AIClipboardSkillCatalog.instruction(
+            skillID: AIClipboardSkillCatalog.translateID,
+            locale: "en",
+            translationTargetLocaleId: "ja",
+            preferredLanguages: ["zh-Hans"]
+        )
+        XCTAssertEqual(legacy, merged)
     }
 
     func testTranslateButtonTitleUsesSystemLanguage() {
@@ -182,47 +211,96 @@ final class AIClipboardSkillTests: XCTestCase {
         )
     }
 
-    func testTranslateToTargetUsesConfiguredTargetLanguage() {
-        let prompt = AIClipboardSkillCatalog.instruction(
-            skillID: AIClipboardSkillCatalog.translateToTargetID,
-            locale: "en",
-            translationTargetLocaleId: "ja",
-            preferredLanguages: ["zh-Hans"]
-        )
-        XCTAssertTrue(prompt.contains("Japanese"))
-        XCTAssertFalse(prompt.contains("Chinese"))
-    }
-
-    func testTranslateToTargetPromptFallsBackWhenTargetIsOff() {
-        let prompt = AIClipboardSkillCatalog.instruction(
-            skillID: AIClipboardSkillCatalog.translateToTargetID,
-            locale: "en",
-            translationTargetLocaleId: TranslationLanguageCatalog.offLocaleId
-        )
-        XCTAssertTrue(prompt.contains("English"))
-    }
-
-    func testTranslateToTargetButtonTitleNamesTargetAndHidesWhenOff() {
+    func testTranslateToTargetButtonTitleNamesTargetAndFollowsDeviceDefault() {
         XCTAssertEqual(
             AIClipboardSkillCatalog.translateToTargetButtonTitle(
                 translationTargetLocaleId: "en",
-                uiLanguage: .chinese
+                uiLanguage: .chinese,
+                preferredLanguages: ["zh-Hans-CN"]
             ),
             "翻译英语"
         )
         XCTAssertEqual(
             AIClipboardSkillCatalog.translateToTargetButtonTitle(
                 translationTargetLocaleId: "ja",
-                uiLanguage: .english
+                uiLanguage: .english,
+                preferredLanguages: ["zh-Hans-CN"]
             ),
             "To Japanese"
         )
-        XCTAssertNil(
+        // Unset target: Chinese system → English, English system → Chinese.
+        XCTAssertEqual(
             AIClipboardSkillCatalog.translateToTargetButtonTitle(
-                translationTargetLocaleId: TranslationLanguageCatalog.offLocaleId,
-                uiLanguage: .english
-            )
+                translationTargetLocaleId: TranslationLanguageCatalog.autoLocaleId,
+                uiLanguage: .chinese,
+                preferredLanguages: ["zh-Hans-CN"]
+            ),
+            "翻译英语"
         )
+        let enSystemTitle = AIClipboardSkillCatalog.translateToTargetButtonTitle(
+            translationTargetLocaleId: TranslationLanguageCatalog.autoLocaleId,
+            uiLanguage: .english,
+            preferredLanguages: ["en-US"]
+        )
+        XCTAssertTrue(enSystemTitle.hasPrefix("To Chinese"), enSystemTitle)
+    }
+
+    // MARK: Clipboard translation target resolution
+
+    func testClipboardTargetDefaultFollowsDeviceLanguage() {
+        XCTAssertEqual(
+            TranslationLanguageCatalog.defaultClipboardTargetId(preferredLanguages: ["zh-Hans-CN"]),
+            "en"
+        )
+        XCTAssertEqual(
+            TranslationLanguageCatalog.defaultClipboardTargetId(preferredLanguages: ["zh-Hant-TW"]),
+            "en"
+        )
+        XCTAssertEqual(
+            TranslationLanguageCatalog.defaultClipboardTargetId(preferredLanguages: ["en-US"]),
+            "zh-Hans"
+        )
+        // Neither Chinese nor English → English, the common bridge language.
+        XCTAssertEqual(
+            TranslationLanguageCatalog.defaultClipboardTargetId(preferredLanguages: ["ja-JP"]),
+            "en"
+        )
+    }
+
+    func testClipboardTargetKeepsExplicitChoiceAndRejectsUnusableOnes() {
+        let zh = ["zh-Hans-CN"]
+        XCTAssertEqual(
+            TranslationLanguageCatalog.resolveClipboardTargetId("ja", preferredLanguages: zh),
+            "ja"
+        )
+        // A Traditional target is a different script, so it stays valid on a Simplified system.
+        XCTAssertEqual(
+            TranslationLanguageCatalog.resolveClipboardTargetId("zh-Hant", preferredLanguages: zh),
+            "zh-Hant"
+        )
+        // auto / off / unknown / the device language itself → the default.
+        for unusable in [
+            TranslationLanguageCatalog.autoLocaleId,
+            TranslationLanguageCatalog.offLocaleId,
+            "xx",
+            "zh-Hans"
+        ] {
+            XCTAssertEqual(
+                TranslationLanguageCatalog.resolveClipboardTargetId(unusable, preferredLanguages: zh),
+                "en",
+                unusable
+            )
+        }
+    }
+
+    func testClipboardTargetChoicesExcludeOffAndDeviceLanguage() {
+        let ids = TranslationLanguageCatalog
+            .clipboardTargetChoices(preferredLanguages: ["zh-Hans-CN"])
+            .map(\.id)
+        XCTAssertFalse(ids.contains(TranslationLanguageCatalog.offLocaleId))
+        XCTAssertFalse(ids.contains("zh-Hans"))
+        XCTAssertTrue(ids.contains("en"))
+        XCTAssertTrue(ids.contains("zh-Hant"))
     }
 
     func testPolishKeepsOriginalLanguageAndCarriesNeverAnswerBoundary() throws {

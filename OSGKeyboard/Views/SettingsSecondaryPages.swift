@@ -658,6 +658,14 @@ struct AboutSettingsView: View {
                     }
                     .surfaceCard()
                 }
+
+                Link(destination: LegalLinks.filingSystemURL) {
+                    Text(LegalLinks.appFilingNumber)
+                        .font(TypeStyle.caption2)
+                        .foregroundStyle(palette.accent)
+                }
+                .frame(maxWidth: .infinity, alignment: .center)
+                .accessibilityHint(AppL10n.string("settings.filing.accessibilityHint"))
             }
         }
         .background(palette.background.ignoresSafeArea())

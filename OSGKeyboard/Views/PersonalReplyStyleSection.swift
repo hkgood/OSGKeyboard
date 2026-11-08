@@ -87,6 +87,8 @@ struct PersonalReplyStyleSection: View {
                 isNew: !catalog.entries.contains(where: { $0.id == pack.id })
             ) { saved in
                 save(saved)
+            } onDelete: {
+                deletePersonalStyle()
             }
         }
         .alert(
@@ -475,6 +477,28 @@ struct PersonalReplyStyleSection: View {
             )
             return false
         }
+    }
+
+    /// Discards the personal style and the local learning state behind it, so
+    /// the next generation is a full relearn from all available history rather
+    /// than an increment on top of the old profile.
+    ///
+    /// Every distilled pack goes, not only the one on screen: the card shows
+    /// the newest personal style, so deleting just that one would resurface an
+    /// older generation instead of the empty "generate" card.
+    private func deletePersonalStyle() {
+        var updatedCatalog = catalog
+        for pack in catalog.entries where PolishStylePackCatalog.isPersonalReplyStyle(pack) {
+            updatedCatalog.recordDeletion(of: pack.id)
+        }
+        catalog = updatedCatalog
+        store.setPolishStyleCatalog(updatedCatalog)
+        // Resolves to "" because no distilled pack remains.
+        store.setPersonalReplyStyleId("")
+        enabledStyleID = store.personalReplyStyleId
+        learningState.clear()
+        pendingLearning = nil
+        pushSync()
     }
 
     /// Distilling a style *is* the decision to use it, so there is no on/off

@@ -60,6 +60,16 @@ final class PersonalStyleLearningStateStoreTests: XCTestCase {
         XCTAssertNil(store.prior(for: PolishStylePack(id: "user.style", name: "Legacy", prompt: "p")))
     }
 
+    func testLegacyPriorWithoutConfidenceTakesItFromThePack() {
+        let pack = Self.pack(id: "user.style", generatedAt: Date(timeIntervalSince1970: 100))
+        var legacy = Self.prior
+        legacy.confidence = nil
+        store.save(legacy, for: pack)
+
+        // The pack helper records 0.8 in its learning metadata.
+        XCTAssertEqual(store.prior(for: pack)?.confidence, 0.8)
+    }
+
     func testClearRemovesPrior() {
         let pack = Self.pack(id: "user.style", generatedAt: Date(timeIntervalSince1970: 100))
         store.save(Self.prior, for: pack)
@@ -80,7 +90,8 @@ final class PersonalStyleLearningStateStoreTests: XCTestCase {
         cumulativeASRExampleCount: 5,
         cumulativeASREffectiveCharacterCount: 2_500,
         cumulativeReplyExampleCount: 0,
-        cumulativeReplyFinalEditCount: 0
+        cumulativeReplyFinalEditCount: 0,
+        confidence: 0.8
     )
 
     private static func pack(id: String, generatedAt: Date) -> PolishStylePack {

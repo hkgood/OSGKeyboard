@@ -20,8 +20,18 @@ struct MacPolishStylesView: View {
     @State private var viewingPack: PolishStylePack?
     @State private var errorAlert: MacPolishStyleErrorAlert?
     @State private var isGeneratingLearnedStyle = false
+    /// Evidence from the generation under review; persisted only on save.
+    @State private var pendingLearning: PendingLearning?
+
+    private struct PendingLearning {
+        let packID: String
+        let prior: PolishStyleLearningPriorEvidence
+    }
 
     private var lang: AppUILanguage { viewModel.config.uiLanguage }
+    private var learningState: PersonalStyleLearningStateStore {
+        PersonalStyleLearningStateStore(defaults: viewModel.defaults)
+    }
     private var store: AppGroupStore { AppGroupStore(defaults: viewModel.defaults) }
     private var catalog: PolishStyleCatalog {
         _ = viewModel.polishStylesRevision
@@ -87,14 +97,19 @@ struct MacPolishStylesView: View {
             }
         }
         .background(palette.background)
-        .sheet(item: $editingPack) { pack in
+        .sheet(item: $editingPack, onDismiss: { pendingLearning = nil }) { pack in
             MacPolishStyleEditor(
                 pack: pack,
                 isNew: !catalog.entries.contains(where: { $0.id == pack.id }),
-                language: lang
-            ) { saved in
-                save(saved)
-            }
+                language: lang,
+                onSave: { saved in
+                    save(saved)
+                },
+                // Only a saved personal style can be discarded for a fresh one.
+                onDelete: PolishStylePackCatalog.isPersonalReplyStyle(pack)
+                    ? { deletePersonalStyle() }
+                    : nil
+            )
         }
         .sheet(item: $viewingPack) { pack in
             MacPolishStylePromptDetailSheet(pack: pack, language: lang)
@@ -133,7 +148,132 @@ struct MacPolishStylesView: View {
         catalog.entries.filter { !PolishStylePackCatalog.isPersonalReplyStyle($0) }
     }
 
+    private var learnedPack: PolishStylePack? {
+        PolishStylePackCatalog.latestPersonalReplyStyle(userCatalog: catalog)
+    }
+
+    @ViewBuilder
     private var styleLearningCard: some View {
+        if let pack = learnedPack {
+            learnedStyleCard(pack, corpus: styleLearningCorpus)
+        } else {
+            styleGenerationCard
+        }
+    }
+
+    /// With a prior only the dictation since the last saved generation counts;
+    /// without one the full unlock gate applies.
+    private func isEligible(
+        _ corpus: PolishStyleLearningCorpus,
+        prior: PolishStyleLearningPriorEvidence?
+    ) -> Bool {
+        guard let prior else { return corpus.isReady }
+        return corpus.examples(after: prior.learnedThrough).effectiveCharacterCount
+            >= PolishStyleLearningCorpusBuilder.incrementalEffectiveCharacterCount
+    }
+
+    private func learnedStyleCard(
+        _ pack: PolishStylePack,
+        corpus: PolishStyleLearningCorpus
+    ) -> some View {
+        let prior = learningState.prior(for: pack)
+        let canRegenerate = isEligible(corpus, prior: prior) && !isGeneratingLearnedStyle
+
+        return VStack(alignment: .leading, spacing: Spacing.md) {
+            HStack(alignment: .top, spacing: Spacing.md) {
+                Image(systemName: "person.wave.2.fill")
+                    .font(TypeStyle.title3)
+                    .foregroundStyle(palette.accent)
+                    .frame(width: 42, height: 42)
+                    .background(
+                        palette.accentMuted,
+                        in: RoundedRectangle(cornerRadius: Radius.medium, style: .continuous)
+                    )
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(pack.name)
+                        .font(TypeStyle.bodyEmph)
+                        .foregroundStyle(palette.textPrimary)
+                    Text(MacL10n.string("mac.styles.learn.generated", language: lang))
+                        .font(TypeStyle.caption2)
+                        .foregroundStyle(palette.textSecondary)
+                }
+                Spacer()
+                Button {
+                    editingPack = pack
+                } label: {
+                    Image(systemName: "pencil")
+                }
+                .buttonStyle(.plain)
+                .disabled(isGeneratingLearnedStyle)
+                .accessibilityLabel(MacL10n.string("mac.styles.edit", language: lang))
+            }
+
+            if let metadata = pack.learningMetadata {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(
+                        MacL10n.format(
+                            "mac.styles.learn.evidenceSummary",
+                            language: lang,
+                            Int64(metadata.asrEffectiveCharacterCount),
+                            Int64(metadata.replyExampleCount),
+                            Int64(metadata.replyFinalEditCount)
+                        )
+                    )
+                    Text(
+                        MacL10n.format(
+                            "mac.styles.learn.confidence",
+                            language: lang,
+                            Int64((min(max(metadata.confidence, 0), 1) * 100).rounded())
+                        )
+                    )
+                    if let prior {
+                        Text(
+                            MacL10n.format(
+                                "mac.styles.learn.newSinceLast",
+                                language: lang,
+                                Int64(corpus.examples(after: prior.learnedThrough)
+                                    .effectiveCharacterCount),
+                                Int64(PolishStyleLearningCorpusBuilder
+                                    .incrementalEffectiveCharacterCount)
+                            )
+                        )
+                    }
+                }
+                .font(TypeStyle.caption2)
+                .foregroundStyle(palette.textTertiary)
+            }
+
+            HStack {
+                Text(MacL10n.string("mac.styles.learn.privacy", language: lang))
+                    .font(TypeStyle.caption2)
+                    .foregroundStyle(palette.textTertiary)
+                Spacer()
+                Button {
+                    generateLearnedStyle(from: corpus, replacing: pack)
+                } label: {
+                    if isGeneratingLearnedStyle {
+                        ProgressView()
+                            .controlSize(.small)
+                    }
+                    Text(
+                        MacL10n.string(
+                            isGeneratingLearnedStyle
+                                ? "mac.styles.learn.regenerating"
+                                : "mac.styles.learn.regenerate",
+                            language: lang
+                        )
+                    )
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(palette.accent)
+                .disabled(!canRegenerate)
+            }
+        }
+        .padding(Spacing.lg)
+        .surfaceCard()
+    }
+
+    private var styleGenerationCard: some View {
         let corpus = styleLearningCorpus
         let required = PolishStyleLearningCorpusBuilder.requiredEffectiveCharacterCount
         let reachedLimit = catalog.entries.count >= PolishStyleLimits.maximumUserPacks
@@ -272,21 +412,48 @@ struct MacPolishStylesView: View {
         )
     }
 
-    private func generateLearnedStyle(from corpus: PolishStyleLearningCorpus) {
-        guard corpus.isReady, !isGeneratingLearnedStyle else { return }
+    /// With an existing pack and a matching prior this relearns incrementally;
+    /// otherwise (first run, or a pack generated on another device) it is a
+    /// full relearn that replaces the existing pack.
+    private func generateLearnedStyle(
+        from corpus: PolishStyleLearningCorpus,
+        replacing existingPack: PolishStylePack? = nil
+    ) {
+        let prior = existingPack.flatMap { learningState.prior(for: $0) }
+        guard isEligible(corpus, prior: prior), !isGeneratingLearnedStyle else { return }
         isGeneratingLearnedStyle = true
         Task {
             defer { isGeneratingLearnedStyle = false }
             do {
-                let generated = try await PolishStyleLearningService(store: store)
-                    .generateStyle(
+                let result = try await PolishStyleLearningService(store: store)
+                    .learnStyle(
                         from: corpus,
                         replyExamples: ClipboardReplyFeedbackStore.shared.learningExamples(),
-                        outputLanguage: lang
+                        outputLanguage: lang,
+                        prior: prior
                     )
+                let generated = result.pack
+                let reviewPack: PolishStylePack
+                if let existingPack {
+                    reviewPack = PolishStylePack(
+                        id: existingPack.id,
+                        name: generated.name,
+                        prompt: generated.prompt,
+                        allowsAddedEmoji: generated.allowsAddedEmoji,
+                        learningMetadata: generated.learningMetadata,
+                        kind: .user,
+                        createdAt: existingPack.createdAt,
+                        updatedAt: Date()
+                    )
+                } else {
+                    reviewPack = generated
+                }
+                pendingLearning = result.prior.map {
+                    PendingLearning(packID: reviewPack.id, prior: $0)
+                }
                 // Review is mandatory before the learned prompt enters sync or
                 // becomes the active dictation personality.
-                editingPack = generated
+                editingPack = reviewPack
             } catch {
                 errorAlert = MacPolishStyleErrorAlert(
                     title: MacL10n.string(
@@ -342,6 +509,10 @@ struct MacPolishStylesView: View {
             } else {
                 store.setActivePolishStyleId(pack.id)
             }
+            if let pendingLearning, pendingLearning.packID == pack.id {
+                learningState.save(pendingLearning.prior, for: pack)
+                self.pendingLearning = nil
+            }
             viewModel.refreshPolishStyles()
             Task {
                 try? await MacICloudSyncBootstrap.polishStyleSync.pushLocalIfEnabled(updated)
@@ -352,6 +523,26 @@ struct MacPolishStylesView: View {
                 title: MacL10n.string("mac.styles.error", language: lang),
                 message: MacL10n.string("mac.styles.validation", language: lang)
             )
+        }
+    }
+
+    /// Discards the personal style and the learning state behind it, so the next
+    /// generation is a full relearn from all available history. Every distilled
+    /// pack goes, because the card always shows the newest one: deleting only
+    /// that would surface an older generation instead of the generate card.
+    private func deletePersonalStyle() {
+        var updated = catalog
+        for pack in catalog.entries where PolishStylePackCatalog.isPersonalReplyStyle(pack) {
+            updated.recordDeletion(of: pack.id)
+        }
+        store.setPolishStyleCatalog(updated)
+        store.setPersonalReplyStyleId("")
+        learningState.clear()
+        pendingLearning = nil
+        viewModel.refreshPolishStyles()
+        Task {
+            try? await MacICloudSyncBootstrap.polishStyleSync.pushLocalIfEnabled(updated)
+            try? await MacICloudSyncBootstrap.settingsSync.pushLocalIfEnabled()
         }
     }
 
@@ -495,23 +686,28 @@ private struct MacPolishStyleEditor: View {
     let isNew: Bool
     let language: AppUILanguage
     let onSave: (PolishStylePack) -> Void
+    /// Offered only for a saved personal style.
+    let onDelete: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.themePalette) private var palette
     @State private var name: String
     @State private var prompt: String
     @State private var allowsAddedEmoji: Bool
+    @State private var isConfirmingDelete = false
 
     init(
         pack: PolishStylePack,
         isNew: Bool,
         language: AppUILanguage,
-        onSave: @escaping (PolishStylePack) -> Void
+        onSave: @escaping (PolishStylePack) -> Void,
+        onDelete: (() -> Void)? = nil
     ) {
         self.pack = pack
         self.isNew = isNew
         self.language = language
         self.onSave = onSave
+        self.onDelete = onDelete
         _name = State(initialValue: pack.name)
         _prompt = State(initialValue: pack.prompt)
         _allowsAddedEmoji = State(initialValue: pack.allowsAddedEmoji)
@@ -561,6 +757,14 @@ private struct MacPolishStyleEditor: View {
                 .font(TypeStyle.caption2)
                 .foregroundStyle(palette.textTertiary)
             HStack {
+                if onDelete != nil, !isNew {
+                    Button(
+                        MacL10n.string("mac.styles.learn.delete", language: language),
+                        role: .destructive
+                    ) {
+                        isConfirmingDelete = true
+                    }
+                }
                 Spacer()
                 Button(MacL10n.string("mac.cancel", language: language)) { dismiss() }
                 Button(MacL10n.string("mac.save", language: language)) {
@@ -571,6 +775,10 @@ private struct MacPolishStyleEditor: View {
                             prompt: prompt,
                             allowsAddedEmoji: allowsAddedEmoji
                                 || PolishStylePack.promptDeclaresAddedEmojiOptIn(prompt),
+                            // Without this a learned pack stops being a personal
+                            // style the moment it is saved, and would be applied
+                            // to dictation instead of AI replies.
+                            learningMetadata: pack.learningMetadata,
                             kind: .user,
                             createdAt: pack.createdAt
                         )
@@ -588,5 +796,18 @@ private struct MacPolishStyleEditor: View {
         .padding(Spacing.xl)
         .frame(width: 680, height: 640)
         .background(palette.background)
+        .confirmationDialog(
+            MacL10n.string("mac.styles.learn.delete.confirmTitle", language: language),
+            isPresented: $isConfirmingDelete,
+            titleVisibility: .visible
+        ) {
+            Button(MacL10n.string("mac.delete", language: language), role: .destructive) {
+                onDelete?()
+                dismiss()
+            }
+            Button(MacL10n.string("mac.cancel", language: language), role: .cancel) {}
+        } message: {
+            Text(MacL10n.string("mac.styles.learn.delete.confirmMessage", language: language))
+        }
     }
 }

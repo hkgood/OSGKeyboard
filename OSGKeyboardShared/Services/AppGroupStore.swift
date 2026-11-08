@@ -85,6 +85,10 @@ public struct AppGroupStore: @unchecked Sendable {
     public var uiLanguage: AppUILanguage { configuration.uiLanguage }
     public var translationEnabled: Bool { configuration.translationEnabled }
     public var translationTargetLocaleId: String { configuration.translationTargetLocaleId }
+    /// Raw clipboard Translate target (`auto` until the user picks one).
+    public var clipboardTranslationTargetLocaleId: String {
+        configuration.clipboardTranslationTargetLocaleId
+    }
     public var handednessPreference: HandednessPreference { configuration.handednessPreference }
     public var keyboardHapticIntensity: KeyboardHapticIntensity { configuration.keyboardHapticIntensity }
     public var polishIntensity: PolishIntensity { configuration.polishIntensity }
@@ -185,6 +189,11 @@ public struct AppGroupStore: @unchecked Sendable {
 
     public func setTranslationTargetLocaleId(_ id: String) {
         mutateConfiguration { $0.translationTargetLocaleId = id }
+        AppGroupConfigDarwin.postConfigChanged()
+    }
+
+    public func setClipboardTranslationTargetLocaleId(_ id: String) {
+        mutateConfiguration { $0.clipboardTranslationTargetLocaleId = id }
         AppGroupConfigDarwin.postConfigChanged()
     }
 
@@ -501,7 +510,9 @@ public struct AppGroupStore: @unchecked Sendable {
             if storedMigrationVersion < 12 {
                 // Translate-to-target and Polish ship as defaults; install them
                 // once for existing layouts (a later opt-out stays opted out).
-                additionIDs.insert(AIClipboardSkillCatalog.translateToTargetID)
+                // Translate-to-target has since merged into Translate, so the
+                // merged skill is what gets installed.
+                additionIDs.insert(AIClipboardSkillCatalog.translateID)
                 additionIDs.insert(AIClipboardSkillCatalog.polishOriginalID)
             }
             // v9 consolidates playful and business reply into Reply. Do not

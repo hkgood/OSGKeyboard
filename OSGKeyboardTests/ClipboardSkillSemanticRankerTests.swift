@@ -133,9 +133,9 @@ final class ClipboardSkillSemanticRankerTests: XCTestCase {
         XCTAssertLessThan(try XCTUnwrap(translateIndex), try XCTUnwrap(speakAsMeIndex))
     }
 
-    /// Device-language text + a configured target → "Translate to <target>",
-    /// and never the foreign-text actions (system translate / polish).
-    func testSystemLanguageTextOffersTranslateToTarget() {
+    /// Device-language text + a target language → the same Translate skill, now
+    /// heading for the target, and never the foreign-text polish action.
+    func testSystemLanguageTextOffersTranslateTowardsTarget() {
         let recommendations = ClipboardSkillSemanticRanker.recommended(
             skills: Self.catalogWithoutOptInSkills,
             sourceText: "明天下午三点开会，别迟到。",
@@ -146,13 +146,21 @@ final class ClipboardSkillSemanticRankerTests: XCTestCase {
             translationTargetLocaleId: "en"
         ).map(\.id)
 
-        XCTAssertTrue(recommendations.contains(AIClipboardSkillCatalog.translateToTargetID))
-        XCTAssertFalse(recommendations.contains(AIClipboardSkillCatalog.translateID))
+        XCTAssertTrue(recommendations.contains(AIClipboardSkillCatalog.translateID))
         XCTAssertFalse(recommendations.contains(AIClipboardSkillCatalog.polishOriginalID))
     }
 
-    func testTranslateToTargetIsHiddenWhenTranslationIsOffOrTargetMatchesText() {
-        for target in [TranslationLanguageCatalog.offLocaleId, "zh-Hans"] {
+    /// The skill owns the target and has no "off": an unset (`auto`), stale, or
+    /// device-language value falls back to the device-language default, so a
+    /// Chinese copy still gets Translate without any prior configuration.
+    func testSystemLanguageTextOffersTranslateWithoutExplicitTarget() {
+        let unset = [
+            TranslationLanguageCatalog.autoLocaleId,
+            TranslationLanguageCatalog.offLocaleId,
+            "zh-Hans",
+            "not-a-language"
+        ]
+        for target in unset {
             let recommendations = ClipboardSkillSemanticRanker.recommended(
                 skills: Self.catalogWithoutOptInSkills,
                 sourceText: "明天下午三点开会，别迟到。",
@@ -163,15 +171,29 @@ final class ClipboardSkillSemanticRankerTests: XCTestCase {
                 translationTargetLocaleId: target
             ).map(\.id)
 
-            XCTAssertFalse(
-                recommendations.contains(AIClipboardSkillCatalog.translateToTargetID),
+            XCTAssertTrue(
+                recommendations.contains(AIClipboardSkillCatalog.translateID),
                 "target \(target)"
             )
         }
     }
 
-    /// Foreign text: system translate + polish, never translate-to-target.
-    func testForeignTextOffersPolishButNotTranslateToTarget() {
+    /// Callers that omit the target (guide / demo rows) follow the same default.
+    func testOmittedTargetDefaultsToDeviceLanguageDefault() {
+        let recommendations = ClipboardSkillSemanticRanker.recommended(
+            skills: Self.catalogWithoutOptInSkills,
+            sourceText: "明天下午三点开会，别迟到。",
+            analysis: analysis(language: "zh"),
+            uiLanguage: .chinese,
+            limit: 5,
+            preferredLanguages: ["zh-Hans-CN"]
+        ).map(\.id)
+
+        XCTAssertTrue(recommendations.contains(AIClipboardSkillCatalog.translateID))
+    }
+
+    /// Foreign text: Translate (into the device language) + polish, whatever the target.
+    func testForeignTextOffersTranslateAndPolish() {
         let recommendations = ClipboardSkillSemanticRanker.recommended(
             skills: Self.catalogWithoutOptInSkills,
             sourceText: "I has a meeting tomorrow, please dont be late.",
@@ -184,10 +206,12 @@ final class ClipboardSkillSemanticRankerTests: XCTestCase {
 
         XCTAssertTrue(recommendations.contains(AIClipboardSkillCatalog.translateID))
         XCTAssertTrue(recommendations.contains(AIClipboardSkillCatalog.polishOriginalID))
-        XCTAssertFalse(recommendations.contains(AIClipboardSkillCatalog.translateToTargetID))
     }
 
-    func testTranslationIsNotRecommendedForSystemLanguage() {
+    /// System-language text no longer skips Translate: it is offered toward the
+    /// target (an English system defaults to Chinese) next to Reply, and never
+    /// brings the foreign-text polish action with it.
+    func testSystemLanguageTextOffersTranslateTowardDefaultTargetAlongsideReply() {
         let recommendations = ClipboardSkillSemanticRanker.recommended(
             skills: Self.catalogWithoutOptInSkills,
             sourceText: "Could you send me the final proposal?",
@@ -197,8 +221,9 @@ final class ClipboardSkillSemanticRankerTests: XCTestCase {
             preferredLanguages: ["en-US"]
         ).map(\.id)
 
-        XCTAssertFalse(recommendations.contains(AIClipboardSkillCatalog.translateID))
+        XCTAssertTrue(recommendations.contains(AIClipboardSkillCatalog.translateID))
         XCTAssertTrue(recommendations.contains(AIClipboardSkillCatalog.replyID))
+        XCTAssertFalse(recommendations.contains(AIClipboardSkillCatalog.polishOriginalID))
     }
 
     func testChineseScriptMismatchPromotesTranslation() {

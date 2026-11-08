@@ -368,21 +368,27 @@ struct PolishStyleEditorSheet: View {
     let pack: PolishStylePack
     let isNew: Bool
     let onSave: (PolishStylePack) -> Bool
+    /// Offered only for a saved personal style, so the user can discard it and
+    /// learn a fresh one from all available history.
+    let onDelete: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.themePalette) private var palette
     @State private var name: String
     @State private var prompt: String
     @State private var allowsAddedEmoji: Bool
+    @State private var isConfirmingDelete = false
 
     init(
         pack: PolishStylePack,
         isNew: Bool,
-        onSave: @escaping (PolishStylePack) -> Bool
+        onSave: @escaping (PolishStylePack) -> Bool,
+        onDelete: (() -> Void)? = nil
     ) {
         self.pack = pack
         self.isNew = isNew
         self.onSave = onSave
+        self.onDelete = onDelete
         _name = State(initialValue: pack.name)
         _prompt = State(initialValue: pack.prompt)
         _allowsAddedEmoji = State(initialValue: pack.allowsAddedEmoji)
@@ -461,6 +467,34 @@ struct PolishStyleEditorSheet: View {
                 } footer: {
                     Text(AppL10n.string("polishStyles.editor.hint"))
                 }
+                if let onDelete, !isNew {
+                    Section {
+                        Button(role: .destructive) {
+                            isConfirmingDelete = true
+                        } label: {
+                            Text(AppL10n.string("personalReplyStyle.delete"))
+                                .frame(maxWidth: .infinity)
+                        }
+                        .settingsListRow()
+                        .cardListRow(elevated: false)
+                        .accessibilityIdentifier("polishStyles.editor.delete")
+                    } footer: {
+                        Text(AppL10n.string("personalReplyStyle.delete.hint"))
+                    }
+                }
+            }
+            .confirmationDialog(
+                AppL10n.string("personalReplyStyle.delete.confirmTitle"),
+                isPresented: $isConfirmingDelete,
+                titleVisibility: .visible
+            ) {
+                Button(AppL10n.string("common.delete"), role: .destructive) {
+                    onDelete?()
+                    dismiss()
+                }
+                Button(AppL10n.string("common.cancel"), role: .cancel) {}
+            } message: {
+                Text(AppL10n.string("personalReplyStyle.delete.confirmMessage"))
             }
             .navigationTitle(
                 AppL10n.string(isNew ? "polishStyles.add" : "polishStyles.edit")

@@ -194,7 +194,7 @@ final class AIKeyboardCoordinator {
         var instruction = AIClipboardSkillCatalog.instruction(
             for: skill,
             locale: AIHintLocaleResolver.packLocale(),
-            translationTargetLocaleId: state.translationTargetLocaleId,
+            translationTargetLocaleId: state.clipboardTranslationTargetLocaleId,
             replyStyle: state.clipboardReplyStyle,
             replyScene: replyScene
         )

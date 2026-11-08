@@ -141,7 +141,6 @@ final class AIAgentSkillLayoutTests: XCTestCase {
             [
                 AIClipboardSkillCatalog.replyID,
                 AIClipboardSkillCatalog.translateID,
-                AIClipboardSkillCatalog.translateToTargetID,
                 AIClipboardSkillCatalog.polishOriginalID,
                 AIClipboardSkillCatalog.openLinkID,
                 AIClipboardSkillCatalog.summarizeWebPageID,
@@ -175,7 +174,6 @@ final class AIAgentSkillLayoutTests: XCTestCase {
             [
                 AIClipboardSkillCatalog.replyID,
                 AIClipboardSkillCatalog.translateID,
-                AIClipboardSkillCatalog.translateToTargetID,
                 AIClipboardSkillCatalog.polishOriginalID,
                 AIClipboardSkillCatalog.openLinkID,
                 AIClipboardSkillCatalog.summarizeWebPageID,
@@ -209,7 +207,6 @@ final class AIAgentSkillLayoutTests: XCTestCase {
             [
                 AIClipboardSkillCatalog.replyID,
                 AIClipboardSkillCatalog.translateID,
-                AIClipboardSkillCatalog.translateToTargetID,
                 AIClipboardSkillCatalog.polishOriginalID,
                 AIClipboardSkillCatalog.callPhoneID,
                 AIClipboardSkillCatalog.createContactID,
@@ -246,7 +243,6 @@ final class AIAgentSkillLayoutTests: XCTestCase {
                 AIClipboardSkillCatalog.replyID,
                 AIClipboardSkillCatalog.summarizeID,
                 AIClipboardSkillCatalog.translateID,
-                AIClipboardSkillCatalog.translateToTargetID,
                 AIClipboardSkillCatalog.polishOriginalID,
                 AIClipboardSkillCatalog.organizeListID
             ]
@@ -280,7 +276,6 @@ final class AIAgentSkillLayoutTests: XCTestCase {
             [
                 AIClipboardSkillCatalog.replyID,
                 AIClipboardSkillCatalog.translateID,
-                AIClipboardSkillCatalog.translateToTargetID,
                 AIClipboardSkillCatalog.polishOriginalID,
                 AIClipboardSkillCatalog.summarizeID,
                 AIClipboardSkillCatalog.organizeListID
@@ -320,7 +315,7 @@ final class AIAgentSkillLayoutTests: XCTestCase {
             migrated.enabledIDs,
             [
                 AIClipboardSkillCatalog.replyID,
-                AIClipboardSkillCatalog.translateToTargetID,
+                AIClipboardSkillCatalog.translateID,
                 AIClipboardSkillCatalog.polishOriginalID
             ]
         )
@@ -353,7 +348,6 @@ final class AIAgentSkillLayoutTests: XCTestCase {
             store.agentSkillLayout.enabledIDs,
             [
                 AIClipboardSkillCatalog.translateID,
-                AIClipboardSkillCatalog.translateToTargetID,
                 AIClipboardSkillCatalog.polishOriginalID
             ]
         )
@@ -367,7 +361,6 @@ final class AIAgentSkillLayoutTests: XCTestCase {
             AppGroupStore(defaults: defaults).agentSkillLayout.enabledIDs,
             [
                 AIClipboardSkillCatalog.translateID,
-                AIClipboardSkillCatalog.translateToTargetID,
                 AIClipboardSkillCatalog.polishOriginalID
             ]
         )
@@ -398,7 +391,6 @@ final class AIAgentSkillLayoutTests: XCTestCase {
             [
                 AIClipboardSkillCatalog.replyID,
                 AIClipboardSkillCatalog.translateID,
-                AIClipboardSkillCatalog.translateToTargetID,
                 AIClipboardSkillCatalog.polishOriginalID
             ]
         )
@@ -435,7 +427,7 @@ final class AIAgentSkillLayoutTests: XCTestCase {
             AppGroupStore(defaults: enabledDefaults).agentSkillLayout.enabledIDs,
             [
                 AIClipboardSkillCatalog.replyID,
-                AIClipboardSkillCatalog.translateToTargetID,
+                AIClipboardSkillCatalog.translateID,
                 AIClipboardSkillCatalog.polishOriginalID
             ]
         )
@@ -458,10 +450,42 @@ final class AIAgentSkillLayoutTests: XCTestCase {
             AppGroupStore(defaults: disabledDefaults).agentSkillLayout.enabledIDs,
             [
                 AIClipboardSkillCatalog.translateID,
-                AIClipboardSkillCatalog.translateToTargetID,
                 AIClipboardSkillCatalog.polishOriginalID
             ]
         )
+    }
+
+    /// Translate-to-target merged into Translate: a stored legacy ID must map
+    /// onto the merged skill (once, in place) rather than be dropped.
+    func testLegacyTranslateToTargetIDMergesIntoTranslate() throws {
+        XCTAssertEqual(
+            AIClipboardSkillCatalog.canonicalID(for: AIClipboardSkillCatalog.translateToTargetID),
+            AIClipboardSkillCatalog.translateID
+        )
+        XCTAssertFalse(
+            AIClipboardSkillCatalog.catalog.contains { $0.id == AIClipboardSkillCatalog.translateToTargetID }
+        )
+
+        let both = AIAgentSkillLayout(
+            enabledIDs: [
+                AIClipboardSkillCatalog.replyID,
+                AIClipboardSkillCatalog.translateToTargetID,
+                AIClipboardSkillCatalog.translateID
+            ],
+            confirmedShortcutIDs: []
+        ).sanitized()
+        XCTAssertEqual(
+            both.enabledIDs,
+            [AIClipboardSkillCatalog.replyID, AIClipboardSkillCatalog.translateID]
+        )
+
+        // Either legacy skill being on keeps the merged skill on.
+        let onlyTarget = AIAgentSkillLayout(
+            enabledIDs: [AIClipboardSkillCatalog.translateToTargetID],
+            confirmedShortcutIDs: []
+        )
+        XCTAssertTrue(onlyTarget.isEnabled(AIClipboardSkillCatalog.translateID))
+        XCTAssertEqual(onlyTarget.sanitized().enabledIDs, [AIClipboardSkillCatalog.translateID])
     }
 
     func testLegacyReplyLookupRemainsAvailableButCanonicalizesForLayout() {

@@ -594,14 +594,11 @@ struct AIKeyboardView: View {
               let newest = clipboardHistory.newestEntry else {
             return []
         }
-        let translatable = clipboardIsTranslatable
         let activeID = state.activeClipboardSkillID
+        // The ranker decides when Translate applies: foreign text, or
+        // device-language text with a target language that differs from it.
         func present(_ list: [AIClipboardSkill]) -> [AIClipboardSkill] {
-            list.filter {
-                $0.id != activeID
-                    // Don't offer "Translate" for text already in the user's language.
-                    && ($0.id != AIClipboardSkillCatalog.translateID || translatable)
-            }
+            list.filter { $0.id != activeID }
         }
         guard let snapshot = semanticRanking.snapshot,
               snapshot.entryID == newest.id else {
@@ -618,14 +615,14 @@ struct AIKeyboardView: View {
                 analysis: snapshot.analysis,
                 uiLanguage: state.uiLanguage,
                 limit: 6,
-                translationTargetLocaleId: state.translationTargetLocaleId
+                translationTargetLocaleId: state.clipboardTranslationTargetLocaleId
             )
         )
     }
 
-    /// True only when the current copy is in a language other than the user's,
-    /// so offering Translate makes sense.
-    private var clipboardIsTranslatable: Bool {
+    /// True when the current copy is in a language other than the user's, which
+    /// decides the Translate chip's direction (and therefore its label).
+    private var clipboardIsForeignLanguage: Bool {
         guard let newest = clipboardHistory.newestEntry,
               let snapshot = semanticRanking.snapshot,
               snapshot.entryID == newest.id else {
@@ -906,13 +903,16 @@ struct AIKeyboardView: View {
            !custom.isEmpty {
             return custom
         }
-        // "Translate to <target>" names the user's configured target language.
-        if skill.id == AIClipboardSkillCatalog.translateToTargetID,
-           let title = AIClipboardSkillCatalog.translateToTargetButtonTitle(
-               translationTargetLocaleId: state.translationTargetLocaleId,
-               uiLanguage: state.uiLanguage
-           ) {
-            return title
+        // Device-language text translates into the configured target, so the
+        // chip names it ("翻译英语"). Foreign text keeps the plain title. The
+        // OOBE practice chip always keeps the plain title its hint refers to.
+        if skill.id == AIClipboardSkillCatalog.translateID,
+           state.oobePracticeSession == nil,
+           !clipboardIsForeignLanguage {
+            return AIClipboardSkillCatalog.translateToTargetButtonTitle(
+                translationTargetLocaleId: state.clipboardTranslationTargetLocaleId,
+                uiLanguage: state.uiLanguage
+            )
         }
         return ExtL10n.string(skill.titleKey)
     }

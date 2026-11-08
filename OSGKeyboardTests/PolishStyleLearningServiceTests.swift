@@ -297,7 +297,7 @@ final class PolishStyleLearningServiceTests: XCTestCase {
         XCTAssertEqual(metadata.replyFinalEditCount, 1)
     }
 
-    func testGenerationUsesTheSameNewestCompleteTrainingWindow() async throws {
+    func testGenerationUsesEveryExampleBeyondTheUnlockGate() async throws {
         let examples = [
             PolishStyleLearningExample(
                 prePolishText: String(repeating: "旧", count: 1_000),
@@ -334,12 +334,86 @@ final class PolishStyleLearningServiceTests: XCTestCase {
             outputLanguage: .chinese
         )
 
+        // 2,500 is only the unlock gate: 3,600 available characters all count,
+        // and they still fit one evidence request.
         XCTAssertEqual(client.requests.count, 2)
-        XCTAssertFalse(client.requests[0].text.contains("oldest-marker"))
+        XCTAssertTrue(client.requests[0].text.contains("oldest-marker"))
         XCTAssertTrue(client.requests[0].text.contains("middle-marker"))
         XCTAssertTrue(client.requests[0].text.contains("newest-marker"))
         XCTAssertFalse(client.requests[1].text.contains("middle-marker"))
         XCTAssertFalse(client.requests[1].text.contains("newest-marker"))
+    }
+
+    func testLargeWindowKeepsNewest20000CharactersAndChainsEvidenceRequests() async throws {
+        // 25 × 1,000 characters = 25,000 available; only the newest 20,000
+        // are learned, in four chronological requests of 5,000 characters.
+        let examples = (1...25).map { index in
+            PolishStyleLearningExample(
+                prePolishText: String(repeating: "字", count: 1_000),
+                finalText: String(format: "marker-%02d", index),
+                polishStyleID: nil,
+                createdAt: Date(timeIntervalSince1970: Double(index))
+            )
+        }
+        let client = StyleLearningCapturingClient(
+            responses: Array(repeating: Self.sufficientEvidenceResponse, count: 4)
+                + [Self.generatedStyleResponse]
+        )
+        let service = PolishStyleLearningService(store: store, client: client)
+
+        let result = try await service.learnStyle(
+            from: PolishStyleLearningCorpus(
+                examples: examples,
+                effectiveCharacterCount: 25_000
+            ),
+            outputLanguage: .chinese
+        )
+
+        XCTAssertEqual(client.requests.count, 5)
+        let evidenceRequests = client.requests.prefix(4).map(\.text)
+        // The oldest five fall outside the 20,000-character window.
+        for index in 1...5 {
+            XCTAssertFalse(
+                evidenceRequests.contains { $0.contains(String(format: "marker-%02d", index)) }
+            )
+        }
+        // Chronological chunks: the first has no prior, every later one carries
+        // the profile merged so far.
+        XCTAssertFalse(evidenceRequests[0].contains(#""prior":"#))
+        XCTAssertTrue(evidenceRequests[0].contains("marker-06"))
+        XCTAssertTrue(evidenceRequests[0].contains("marker-10"))
+        XCTAssertFalse(evidenceRequests[0].contains("marker-11"))
+        for request in evidenceRequests.dropFirst() {
+            XCTAssertTrue(request.contains(#""prior":"#))
+        }
+        XCTAssertTrue(evidenceRequests[3].contains("marker-25"))
+
+        let metadata = try XCTUnwrap(result.pack.learningMetadata)
+        XCTAssertEqual(metadata.asrExampleCount, 20)
+        XCTAssertEqual(metadata.asrEffectiveCharacterCount, 20_000)
+        XCTAssertEqual(try XCTUnwrap(result.prior).learnedThrough, examples[24].createdAt)
+    }
+
+    func testFullRunBelowChunkBudgetStaysASingleEvidenceRequest() async throws {
+        let corpus = PolishStyleLearningCorpus(
+            examples: [
+                PolishStyleLearningExample(
+                    prePolishText: String(repeating: "字", count: 2_600),
+                    finalText: "single",
+                    polishStyleID: nil,
+                    createdAt: Date(timeIntervalSince1970: 1)
+                )
+            ],
+            effectiveCharacterCount: 2_600
+        )
+        let client = StyleLearningCapturingClient(
+            responses: [Self.sufficientEvidenceResponse, Self.generatedStyleResponse]
+        )
+        let service = PolishStyleLearningService(store: store, client: client)
+
+        _ = try await service.learnStyle(from: corpus, outputLanguage: .chinese)
+
+        XCTAssertEqual(client.requests.count, 2)
     }
 
     // MARK: - Incremental learning
@@ -426,8 +500,9 @@ final class PolishStyleLearningServiceTests: XCTestCase {
         XCTAssertFalse(extractor.text.contains("old-marker"))
         XCTAssertTrue(extractor.text.contains("new-reply-marker"))
         XCTAssertFalse(extractor.text.contains("old-reply-marker"))
-        // 0.5 decays to 0.4; the 0.15 trait falls below the floor and is dropped.
-        XCTAssertTrue(extractor.text.contains(#""confidence":0.4"#))
+        // 0.5 decays gently to 0.475; the 0.15 trait falls below the floor and
+        // is dropped.
+        XCTAssertTrue(extractor.text.contains(#""confidence":0.475"#))
         XCTAssertTrue(extractor.text.contains("早期简短直接"))
         XCTAssertFalse(extractor.text.contains("即将淘汰"))
 

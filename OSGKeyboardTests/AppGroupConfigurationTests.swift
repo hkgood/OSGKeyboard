@@ -29,6 +29,11 @@ final class AppGroupConfigurationTests: XCTestCase {
         XCTAssertFalse(config.hasAcknowledgedCloudSharing)
         XCTAssertEqual(config.translationTargetLocaleId, TranslationLanguageCatalog.offLocaleId)
         XCTAssertFalse(config.translationEnabled)
+        // The clipboard Translate skill has its own target, unset until picked.
+        XCTAssertEqual(
+            config.clipboardTranslationTargetLocaleId,
+            TranslationLanguageCatalog.autoLocaleId
+        )
         XCTAssertEqual(config.handednessPreference, .left)
         // Legacy field remains decode-compatible after the UI feature was removed.
         XCTAssertFalse(config.cursorDragNavigationEnabled)
@@ -59,6 +64,7 @@ final class AppGroupConfigurationTests: XCTestCase {
         config.hasAcknowledgedCloudSharing = true
         config.uiLanguage = .chinese
         config.translationTargetLocaleId = "en"
+        config.clipboardTranslationTargetLocaleId = "ja"
         config.handednessPreference = .right
         config.cursorDragNavigationEnabled = false
         config.keyboardHapticIntensity = .strong
@@ -89,6 +95,7 @@ final class AppGroupConfigurationTests: XCTestCase {
         XCTAssertEqual(loaded.uiLanguage, .chinese)
         XCTAssertEqual(loaded.translationTargetLocaleId, "en")
         XCTAssertTrue(loaded.translationEnabled)
+        XCTAssertEqual(loaded.clipboardTranslationTargetLocaleId, "ja")
         XCTAssertEqual(loaded.handednessPreference, .right)
         XCTAssertFalse(loaded.cursorDragNavigationEnabled)
         XCTAssertEqual(loaded.keyboardHapticIntensity, .strong)
@@ -399,5 +406,28 @@ final class AppGroupConfigurationTests: XCTestCase {
         } else {
             XCTAssertNil(AppGroupConfiguration.load(from: nil))
         }
+    }
+
+    /// The skill's target and the dictation target are separate settings: writing
+    /// one through the field-level save must never change the other.
+    func testClipboardTranslationTargetIsIndependentFromDictationTarget() {
+        let defaults = makeDefaults()
+        let baseline = AppGroupConfiguration.load(fromAvailable: defaults)
+
+        var clipboardOnly = baseline
+        clipboardOnly.clipboardTranslationTargetLocaleId = "ko"
+        clipboardOnly.saveChanges(since: baseline, to: defaults)
+
+        let afterClipboard = AppGroupConfiguration.load(fromAvailable: defaults)
+        XCTAssertEqual(afterClipboard.clipboardTranslationTargetLocaleId, "ko")
+        XCTAssertEqual(afterClipboard.translationTargetLocaleId, TranslationLanguageCatalog.offLocaleId)
+
+        var dictationOnly = afterClipboard
+        dictationOnly.translationTargetLocaleId = "fr"
+        dictationOnly.saveChanges(since: afterClipboard, to: defaults)
+
+        let afterDictation = AppGroupConfiguration.load(fromAvailable: defaults)
+        XCTAssertEqual(afterDictation.translationTargetLocaleId, "fr")
+        XCTAssertEqual(afterDictation.clipboardTranslationTargetLocaleId, "ko")
     }
 }

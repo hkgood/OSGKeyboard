@@ -43,6 +43,9 @@ public struct AppGroupConfiguration: Sendable, Equatable {
         public static let hasAcknowledgedCloudSharing = "config.hasAcknowledgedCloudSharing"
         public static let uiLanguage = "config.uiLanguage"
         public static let translationTargetLocaleId = "config.translationTargetLocaleId"
+        /// Target language of the clipboard Translate skill. Device-local (App
+        /// Group only, like the other skill settings); never syncs via iCloud.
+        public static let clipboardTranslationTargetLocaleId = "config.clipboardTranslationTargetLocaleId"
         public static let handednessPreference = "config.handednessPreference"
         public static let cursorDragNavigationEnabled = "config.cursorDragNavigationEnabled"
         public static let keyboardHapticIntensity = "config.keyboardHapticIntensity"
@@ -124,6 +127,10 @@ public struct AppGroupConfiguration: Sendable, Equatable {
     public var hasAcknowledgedCloudSharing: Bool
     public var uiLanguage: AppUILanguage
     public var translationTargetLocaleId: String
+    /// Clipboard Translate skill target. `autoLocaleId` follows the device
+    /// language until the user picks one in the skill's detail page; resolve it
+    /// with `TranslationLanguageCatalog.resolveClipboardTargetId`.
+    public var clipboardTranslationTargetLocaleId: String = TranslationLanguageCatalog.autoLocaleId
     public var handednessPreference: HandednessPreference
     /// Decode-only compatibility field for cursor drag pads removed in 2.0.0.
     public var cursorDragNavigationEnabled: Bool
@@ -330,6 +337,9 @@ public struct AppGroupConfiguration: Sendable, Equatable {
             uiLanguage: AppUILanguage.fromStored(defaults.string(forKey: Keys.uiLanguage)),
             translationTargetLocaleId: defaults.string(forKey: Keys.translationTargetLocaleId)
                 ?? TranslationLanguageCatalog.offLocaleId,
+            clipboardTranslationTargetLocaleId: defaults.string(
+                forKey: Keys.clipboardTranslationTargetLocaleId
+            ) ?? TranslationLanguageCatalog.autoLocaleId,
             handednessPreference: HandednessPreference.fromStored(
                 defaults.string(forKey: Keys.handednessPreference)
             ),
@@ -510,6 +520,7 @@ public struct AppGroupConfiguration: Sendable, Equatable {
         defaults.set(hasAcknowledgedCloudSharing, forKey: Keys.hasAcknowledgedCloudSharing)
         defaults.set(uiLanguage.rawValue, forKey: Keys.uiLanguage)
         defaults.set(translationTargetLocaleId, forKey: Keys.translationTargetLocaleId)
+        defaults.set(clipboardTranslationTargetLocaleId, forKey: Keys.clipboardTranslationTargetLocaleId)
         defaults.set(handednessPreference.rawValue, forKey: Keys.handednessPreference)
         defaults.set(cursorDragNavigationEnabled, forKey: Keys.cursorDragNavigationEnabled)
         defaults.set(keyboardHapticIntensity.rawValue, forKey: Keys.keyboardHapticIntensity)
@@ -574,6 +585,11 @@ public struct AppGroupConfiguration: Sendable, Equatable {
             translationTargetLocaleId,
             previous: baseline.translationTargetLocaleId,
             key: Keys.translationTargetLocaleId
+        )
+        set(
+            clipboardTranslationTargetLocaleId,
+            previous: baseline.clipboardTranslationTargetLocaleId,
+            key: Keys.clipboardTranslationTargetLocaleId
         )
         set(
             handednessPreference.rawValue,

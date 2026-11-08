@@ -208,6 +208,15 @@
 "mac.styles.learn.ready" = "Ready";
 "mac.styles.learn.action" = "Generate Style";
 "mac.styles.learn.generating" = "Generating…";
+"mac.styles.learn.generated" = "Your personal style learned from reviewed evidence.";
+"mac.styles.learn.evidenceSummary" = "%lld ASR characters · %lld reply choices · %lld final edits";
+"mac.styles.learn.confidence" = "Confidence: %lld%%";
+"mac.styles.learn.newSinceLast" = "New since last generation: %lld / %lld characters";
+"mac.styles.learn.regenerate" = "Regenerate";
+"mac.styles.learn.regenerating" = "Regenerating…";
+"mac.styles.learn.delete" = "Delete Personal Style";
+"mac.styles.learn.delete.confirmTitle" = "Delete your personal style?";
+"mac.styles.learn.delete.confirmMessage" = "Deleting lets you generate a brand-new style from all of your dictation history. AI replies stop using it until then. Your dictation history is not affected.";
 "mac.styles.learn.privacy" = "Sent to your configured AI only when you generate. Review and edit before saving.";
 "mac.styles.learn.limit" = "Delete a custom style before generating another one.";
 "mac.styles.learn.error.title" = "Couldn’t Generate Style";

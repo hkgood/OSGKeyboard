@@ -315,11 +315,10 @@ public enum AIClipboardSkillCatalog: Sendable {
     public static let createContactID = "createContact"
     /// Legacy ID consolidated into `summarizeID`.
     public static let extractConclusionsID = "extractConclusions"
+    /// One bidirectional Translate skill: foreign text → the device language,
+    /// device-language text → the target language chosen in the skill's detail page.
     public static let translateID = "translate"
-    /// Translates text that is already in the device language into the user's
-    /// configured translation target language. The mirror of `translateID`
-    /// (which handles foreign text → device language); the keyboard offers one
-    /// or the other depending on the copy's language, never both.
+    /// Legacy ID consolidated into `translateID`.
     public static let translateToTargetID = "translateToTarget"
     /// Fixes grammar, improves wording, and polishes foreign-language text while
     /// keeping it in its original language. Offered only for foreign copies.
@@ -421,15 +420,6 @@ public enum AIClipboardSkillCatalog: Sendable {
             titleKey: "keyboard.ai.skill.translate",
             cardTitleKey: "skills.translate.name",
             descriptionKey: "skills.translate.description",
-            kind: .transform,
-            isDefault: true
-        ),
-        AIClipboardSkill(
-            id: translateToTargetID,
-            systemImage: "globe",
-            titleKey: "keyboard.ai.skill.translateToTarget",
-            cardTitleKey: "skills.translateToTarget.name",
-            descriptionKey: "skills.translateToTarget.description",
             kind: .transform,
             isDefault: true
         ),
@@ -588,6 +578,8 @@ public enum AIClipboardSkillCatalog: Sendable {
             return replyID
         case extractConclusionsID:
             return summarizeID
+        case translateToTargetID:
+            return translateID
         default:
             return id
         }
@@ -758,15 +750,21 @@ public enum AIClipboardSkillCatalog: Sendable {
             : "To \(target)"
     }
 
-    /// Chip label for "Translate to <target>". Nil when the user has translation
-    /// turned off (or the id is unknown), in which case the skill is not offered.
-    /// The language name is localized to the UI language ("英语" / "English").
+    /// Chip label for translating device-language text into the clipboard target.
+    /// `translationTargetLocaleId` is the stored value (`auto` included); it is
+    /// resolved against the device language. The language name is localized to
+    /// the UI language ("英语" / "English").
     public static func translateToTargetButtonTitle(
         translationTargetLocaleId: String,
-        uiLanguage: AppUILanguage
-    ) -> String? {
-        guard !TranslationLanguageCatalog.isOff(translationTargetLocaleId) else { return nil }
-        let language = TranslationLanguageCatalog.resolve(translationTargetLocaleId)
+        uiLanguage: AppUILanguage,
+        preferredLanguages: [String] = Locale.preferredLanguages
+    ) -> String {
+        let language = TranslationLanguageCatalog.resolve(
+            TranslationLanguageCatalog.resolveClipboardTargetId(
+                translationTargetLocaleId,
+                preferredLanguages: preferredLanguages
+            )
+        )
         let displayLocale = Locale(identifier: uiLanguage.resolvedLanguageCode())
         let name = displayLocale.localizedString(forIdentifier: language.id)
             ?? language.nativeName
@@ -828,12 +826,8 @@ public enum AIClipboardSkillCatalog: Sendable {
         case translateID:
             return translateInstruction(
                 locale: locale,
+                translationTargetLocaleId: translationTargetLocaleId,
                 preferredLanguages: preferredLanguages
-            )
-        case translateToTargetID:
-            return translateToTargetInstruction(
-                zh: zh,
-                translationTargetLocaleId: translationTargetLocaleId
             )
         case polishOriginalID:
             return zh
@@ -1047,34 +1041,29 @@ public enum AIClipboardSkillCatalog: Sendable {
         return "\(baseInstruction)\n\(conversationalBaseline)\(sceneInstruction)\n\(personalStyle)"
     }
 
-    /// Translate into the user's configured target language. An "off" or stale
-    /// target falls back to the catalog default so the Skills-tab prompt preview
-    /// never shows an empty language name.
-    private static func translateToTargetInstruction(
-        zh: Bool,
-        translationTargetLocaleId: String
-    ) -> String {
-        let resolved = TranslationLanguageCatalog.resolve(translationTargetLocaleId)
-        let language = TranslationLanguageCatalog.isOff(resolved.id)
-            ? TranslationLanguageCatalog.resolve(TranslationLanguageCatalog.defaultLocaleId)
-            : resolved
-        let target = language.promptLanguageName
-        return zh
-            ? "请把剪贴板文本翻译成 \(target)，准确保留原意、语气、名称、链接和格式；如果文本本身已经是 \(target)，则原样输出。只输出译文，不要解释。"
-            : "Translate the clipboard text into \(target), preserving meaning, tone, names, links, and formatting. If the text is already in \(target), return it unchanged. Output only the translation with no explanation."
-    }
-
-    /// Clipboard translation always follows the device's primary system language.
+    /// Bidirectional clipboard translation. Foreign text goes to the device's
+    /// primary system language; text already in that language goes to the target
+    /// chosen in the skill's detail page. The model picks the direction from the
+    /// text itself, so one prompt serves both and the keyboard needs no routing.
+    /// `translationTargetLocaleId` is the stored value (`auto` / stale ids resolve
+    /// to the device-language default), so callers may pass it unprocessed.
     private static func translateInstruction(
         locale: String,
+        translationTargetLocaleId: String,
         preferredLanguages: [String]
     ) -> String {
         let zh = locale == "zh"
-        let target = SystemLanguageResolver.promptLanguageName(
+        let device = SystemLanguageResolver.promptLanguageName(
             preferredLanguages: preferredLanguages
         )
+        let target = TranslationLanguageCatalog.resolve(
+            TranslationLanguageCatalog.resolveClipboardTargetId(
+                translationTargetLocaleId,
+                preferredLanguages: preferredLanguages
+            )
+        ).promptLanguageName
         return zh
-            ? "请判断剪贴板文本的主要语言。如果它不是设备当前的首选系统语言 \(target)，请翻译成 \(target)，准确保留原意、语气、名称和格式；如果语言及文字脚本已经相同，则原样输出。只输出结果，不要解释。"
-            : "Detect the clipboard text's primary language. If it differs from the device's current primary system language, \(target), translate it into \(target) while preserving meaning, tone, names, and formatting. If the language and script already match, return the source unchanged. Output only the result with no explanation."
+            ? "请判断剪贴板文本的主要语言。如果它就是设备当前的首选系统语言 \(device)，请翻译成 \(target)；否则请翻译成 \(device)。准确保留原意、语气、名称、链接和格式；如果文本的语言及文字脚本已经与译文语言相同，则原样输出。只输出译文，不要解释。"
+            : "Detect the clipboard text's primary language. If it is the device's current primary system language, \(device), translate it into \(target); otherwise translate it into \(device). Preserve meaning, tone, names, links, and formatting. If the text's language and script already match the language to translate into, return the source unchanged. Output only the translation with no explanation."
     }
 }

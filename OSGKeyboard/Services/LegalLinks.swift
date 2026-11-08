@@ -5,6 +5,8 @@ import Foundation
 
 enum LegalLinks {
     static let repositoryURL = URL(string: "https://github.com/hkgood/OSGKeyboard")!
+    static let appFilingNumber = "沪ICP备14049723号-3A"
+    static let filingSystemURL = URL(string: "https://beian.miit.gov.cn/")!
 
     /// Public privacy policy. Served from the mainland-hosted website so the
     /// China storefront (ICP filing) can reach a备案 domain; also bundled

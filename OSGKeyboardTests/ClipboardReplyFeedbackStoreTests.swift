@@ -272,6 +272,44 @@ final class ClipboardReplyFeedbackStoreTests: XCTestCase {
         XCTAssertEqual(example.finalEdit, "这周六不行，下次约～")
     }
 
+    func testLateFinalEditRequalifiesAnOldChoiceAsNewEvidence() throws {
+        let created = Date().addingTimeInterval(-3_600)
+        let edited = Date()
+        let candidate = ClipboardReplyCandidateSnapshot(
+            kind: .ordinary,
+            text: "我先看一下，再回复你。",
+            emotion: "neutral"
+        )
+        let recordID = try XCTUnwrap(
+            store.begin(
+                sourceText: "这个方案可以吗？",
+                candidates: [candidate],
+                styleID: nil,
+                now: created
+            )
+        )
+        store.recordSelection(
+            recordID: recordID,
+            candidateID: candidate.id,
+            answerID: candidate.id
+        )
+
+        // Untouched: the choice is only as new as its creation.
+        let untouched = try XCTUnwrap(store.learningExamples().first)
+        XCTAssertEqual(untouched.learningDate, untouched.createdAt)
+
+        store.recordFinalEdit(
+            answerID: candidate.id,
+            text: "我先看下，晚点回你。",
+            revision: 1,
+            now: edited
+        )
+
+        let revised = try XCTUnwrap(store.learningExamples().first)
+        XCTAssertEqual(revised.createdAt.timeIntervalSince1970, created.timeIntervalSince1970, accuracy: 1)
+        XCTAssertEqual(revised.learningDate.timeIntervalSince1970, edited.timeIntervalSince1970, accuracy: 1)
+    }
+
     func testRecentConversationTurnsReturnsSelectedExchangesOldestFirst() throws {
         let now = Date()
         let first = try selectedRecord(

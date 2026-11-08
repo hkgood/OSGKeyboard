@@ -154,6 +154,11 @@ public final class KeyboardState {
     /// Defaults to `offLocaleId` so the keyboard boots in the "off"
     /// state on first install.
     public var translationTargetLocaleId: String = TranslationLanguageCatalog.offLocaleId
+    /// Raw target of the clipboard Translate skill, mirrored from the App Group.
+    /// `"auto"` until the user picks one in the skill's detail page. Unlike the
+    /// dictation target above, it is never "off" — the skill's own enabled state
+    /// is the switch. The ranker and prompt resolve it against the device language.
+    public var clipboardTranslationTargetLocaleId: String = TranslationLanguageCatalog.autoLocaleId
     /// Mirrored from App Group — swaps delete / space on the bottom row.
     public var handednessPreference: HandednessPreference = .left
     /// Mirrors the host field's return-key intent. The action stays a newline

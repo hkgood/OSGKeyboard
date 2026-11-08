@@ -17,6 +17,9 @@ public struct PolishStyleLearningExample: Equatable, Sendable {
     /// stronger evidence than untouched AI output.
     public let wasUserEdited: Bool
     public let createdAt: Date
+    /// Last content mutation (a later user edit of an old row). Defaults to
+    /// `createdAt` for rows that were never revised.
+    public let modifiedAt: Date
 
     public init(
         prePolishText: String,
@@ -24,7 +27,8 @@ public struct PolishStyleLearningExample: Equatable, Sendable {
         polishStyleID: String?,
         polishStylePrompt: String? = nil,
         wasUserEdited: Bool = false,
-        createdAt: Date
+        createdAt: Date,
+        modifiedAt: Date? = nil
     ) {
         self.prePolishText = prePolishText
         self.finalText = finalText
@@ -32,7 +36,13 @@ public struct PolishStyleLearningExample: Equatable, Sendable {
         self.polishStylePrompt = polishStylePrompt
         self.wasUserEdited = wasUserEdited
         self.createdAt = createdAt
+        self.modifiedAt = max(modifiedAt ?? createdAt, createdAt)
     }
+
+    /// The moment this example last became new evidence. A user edit made
+    /// after the previous generation re-qualifies an old row: the edit is the
+    /// highest-priority signal and was never seen by that generation.
+    public var learningDate: Date { modifiedAt }
 }
 
 public enum PolishStyleReplySelection: String, Codable, Equatable, Sendable {
@@ -55,6 +65,9 @@ public struct PolishStyleReplyLearningExample: Equatable, Sendable {
     /// reply field that can be treated as direct evidence of the user's voice.
     public let finalEdit: String?
     public let createdAt: Date
+    /// When the user's `finalEdit` was recorded. Defaults to `createdAt` for
+    /// choices that were never revised.
+    public let modifiedAt: Date
     public let styleID: String?
 
     public init(
@@ -65,7 +78,8 @@ public struct PolishStyleReplyLearningExample: Equatable, Sendable {
         selection: PolishStyleReplySelection,
         finalEdit: String? = nil,
         createdAt: Date,
-        styleID: String? = nil
+        styleID: String? = nil,
+        modifiedAt: Date? = nil
     ) {
         self.receivedMessage = receivedMessage
         self.ordinaryCandidate = ordinaryCandidate
@@ -74,8 +88,13 @@ public struct PolishStyleReplyLearningExample: Equatable, Sendable {
         self.selection = selection
         self.finalEdit = finalEdit
         self.createdAt = createdAt
+        self.modifiedAt = max(modifiedAt ?? createdAt, createdAt)
         self.styleID = styleID
     }
+
+    /// The moment this example last became new evidence; a later final edit
+    /// re-qualifies an old choice, as it does for dictation history.
+    public var learningDate: Date { modifiedAt }
 }
 
 public struct PolishStyleLearningEvidence: Codable, Equatable, Sendable {
@@ -151,10 +170,10 @@ public struct PolishStyleLearningCorpus: Equatable, Sendable {
             >= PolishStyleLearningCorpusBuilder.requiredEffectiveCharacterCount
     }
 
-    /// Examples recorded after `date`, i.e. not yet absorbed by a prior
-    /// generation.
+    /// Examples recorded or revised after `date`, i.e. not yet absorbed by a
+    /// prior generation.
     public func examples(after date: Date) -> PolishStyleLearningCorpus {
-        let newer = examples.filter { $0.createdAt > date }
+        let newer = examples.filter { $0.learningDate > date }
         return PolishStyleLearningCorpus(
             examples: newer,
             effectiveCharacterCount: newer.reduce(into: 0) { count, example in
@@ -188,6 +207,14 @@ public enum PolishStyleLearningCorpusBuilder {
     /// full private dictation history does not leave the device in
     /// one shot.
     public static let trainingExtractionMaximumCharacterCount = 5_000
+
+    /// Largest window of effective characters one learning run examines.
+    /// `requiredEffectiveCharacterCount` is only the unlock *gate*: when more
+    /// history exists it is all used, newest first, up to this cap. A run this
+    /// large is split into several evidence requests (see
+    /// `PolishStyleLearningService.evidenceChunks`) so no single request grows
+    /// past the provider budget.
+    public static let learningMaximumEffectiveCharacterCount = 20_000
 
     public static func build(
         from entries: [SpeechHistoryEntry]
@@ -287,7 +314,8 @@ public enum PolishStyleLearningCorpusBuilder {
                 promptSnapshots[$0]
             },
             wasUserEdited: entry.revision > 0,
-            createdAt: entry.createdAt
+            createdAt: entry.createdAt,
+            modifiedAt: entry.modifiedAt
         )
     }
 
@@ -482,6 +510,13 @@ public actor PolishStyleLearningService {
 
     private struct PriorInput: Codable {
         let learnedThrough: Date
+        /// Overall confidence of the previous generation. Omitted for records
+        /// saved before it was tracked.
+        let confidence: Double?
+        /// How much older evidence the prior rests on; it is no longer in the
+        /// payload, so this is the only measure of its weight.
+        let cumulativeASREffectiveCharacterCount: Int
+        let cumulativeReplyExampleCount: Int
         let asr: PolishStyleLearningPriorEvidence.Domain
         let reply: PolishStyleLearningPriorEvidence.Domain
     }
@@ -506,7 +541,15 @@ public actor PolishStyleLearningService {
         let allowsAddedEmoji: Bool
     }
 
-    private static let maximumRequestCharacters = 30_000
+    /// Headroom over the chunk budgets below: a request also carries the
+    /// contamination style prompts, reply feedback, and the compact prior.
+    private static let maximumRequestCharacters = 48_000
+    /// One evidence request covers at most this many effective characters of
+    /// dictation, so a 20,000-character window becomes about four requests.
+    static let maximumChunkEffectiveCharacterCount = 5_000
+    /// Before+after text per request, a guard for windows made of many short
+    /// entries whose per-example JSON overhead would otherwise dominate.
+    static let maximumChunkPayloadCharacters = 14_000
     private static let maximumEvidenceResponseCharacters = 16_000
     private static let maximumSynthesisResponseCharacters = 8_000
     private static let maximumExampleTextCharacters = 2_500
@@ -518,14 +561,16 @@ public actor PolishStyleLearningService {
     private static let maximumContradictionsPerDomain = 12
     private static let maximumEvidenceFieldCharacters = 320
     private static let learningSchemaVersion = 4
-    /// Each relearn without fresh support shrinks a prior trait; below the
-    /// floor it is no longer sent, so unsupported traits fade out in a few
-    /// rounds without per-trait bookkeeping.
-    static let priorConfidenceDecay = 0.8
+    /// Each relearn shrinks a prior trait slightly; below the floor it is no
+    /// longer sent, so traits that are never re-supported eventually fade out
+    /// without per-trait bookkeeping. Deliberately gentle: the overall
+    /// confidence is protected separately by `PolishStyleConfidenceCalibrator`,
+    /// and an aggressive per-round decay used to cancel out small increments.
+    static let priorConfidenceDecay = 0.95
     static let priorRetentionFloor = 0.15
     static let maximumPriorTraitsPerDomain = 8
     static let maximumPriorContradictionsPerDomain = 6
-    /// Keeps the prior well inside the 30,000-character request budget.
+    /// Keeps the prior well inside the request budget.
     static let maximumPriorCharacters = 4_000
     private static let generationOptions = LLMGenerationOptions(
         temperature: 0.1,
@@ -573,7 +618,7 @@ public actor PolishStyleLearningService {
         let corpus = prior.map { fullCorpus.examples(after: $0.learnedThrough) }
             ?? fullCorpus
         let replyExamples = prior.map { prior in
-            allReplyExamples.filter { $0.createdAt > prior.learnedThrough }
+            allReplyExamples.filter { $0.learningDate > prior.learnedThrough }
         } ?? allReplyExamples
         let requiredCharacterCount = prior == nil
             ? max(0, minimumEffectiveCharacterCount)
@@ -597,42 +642,97 @@ public actor PolishStyleLearningService {
         )
         let notifiesManagedCredits = client == nil
             && configuration.credentialSource == .managed
-        let selectedASRExamples = Self.selectExamples(from: corpus.examples)
-        let selectedReplyExamples = Self.selectReplyExamples(from: replyExamples)
-        let evidencePayload = try Self.makeEvidenceRequestPayload(
-            corpus: corpus,
-            replyExamples: selectedReplyExamples,
-            activeStyleID: configuration.activePolishStyleId,
-            catalog: configuration.polishStyleCatalog,
-            outputLanguage: outputLanguage,
-            prior: prior.map(Self.decayedPrior)
+        // Full runs keep the newest window; incremental runs catch up oldest
+        // first so a backlog larger than one request is consumed over several
+        // rounds instead of being skipped when `learnedThrough` advances.
+        let window = Self.selectLearningWindow(
+            asr: corpus.examples,
+            reply: replyExamples,
+            incremental: prior != nil
         )
+        let selectedASRExamples = window.asr
+        let selectedReplyExamples = window.reply
         let service = PolishingService(
             store: configuration,
             client: client,
             timeout: 45,
             maximumTimeout: 45
         )
-        let evidence = try await extractEvidence(
-            payload: evidencePayload,
-            service: service,
-            requiresBestEffortASRCandidate: !selectedASRExamples.isEmpty,
-            notifiesManagedCredits: notifiesManagedCredits
-        )
+
+        // A large window is learned in chronological chunks. Each chunk is
+        // merged into the running profile exactly like an incremental relearn,
+        // so every request stays inside the provider budget and confidence
+        // accumulates chunk by chunk. The prior is aged once, up front; the
+        // hand-off between chunks of one run is not an elapsed relearn.
+        let chunks = Self.evidenceChunks(from: selectedASRExamples)
+        var runningPrior = prior.map(Self.decayedPrior)
         // Counts are cumulative across incremental generations so the card
         // reflects everything this style has learned, not just this round.
-        let asrExampleCount = (prior?.cumulativeASRExampleCount ?? 0)
-            + selectedASRExamples.count
-        let asrEffectiveCharacterCount = (prior?.cumulativeASREffectiveCharacterCount ?? 0)
-            + selectedASRExamples.reduce(into: 0) { count, example in
-                count += PolishStyleLearningCorpusBuilder.effectiveCharacterCount(
-                    in: example.prePolishText
+        var asrExampleCount = prior?.cumulativeASRExampleCount ?? 0
+        var asrEffectiveCharacterCount = prior?.cumulativeASREffectiveCharacterCount ?? 0
+        var replyExampleCount = prior?.cumulativeReplyExampleCount ?? 0
+        var replyFinalEditCount = prior?.cumulativeReplyFinalEditCount ?? 0
+        var mergedEvidence: PolishStyleLearningEvidence?
+
+        for (index, chunk) in chunks.enumerated() {
+            try Task.checkCancellation()
+            // Reply feedback is small and domain-separate: it rides with the
+            // first request and persists through the chain as prior traits.
+            let chunkReplyExamples = index == 0 ? selectedReplyExamples : []
+            let chunkCharacterCount = Self.effectiveCharacterCount(of: chunk)
+            let chunkReplyFinalEditCount = chunkReplyExamples
+                .filter { Self.normalized($0.finalEdit) != nil }.count
+            let payload = try Self.makeEvidenceRequestPayload(
+                corpus: PolishStyleLearningCorpus(
+                    examples: chunk,
+                    effectiveCharacterCount: chunkCharacterCount
+                ),
+                replyExamples: chunkReplyExamples,
+                activeStyleID: configuration.activePolishStyleId,
+                catalog: configuration.polishStyleCatalog,
+                outputLanguage: outputLanguage,
+                prior: runningPrior
+            )
+            let modelEvidence = try await extractEvidence(
+                payload: payload,
+                service: service,
+                requiresBestEffortASRCandidate: !chunk.isEmpty,
+                notifiesManagedCredits: notifiesManagedCredits
+            )
+            // The model's self-reported confidence is only a quality judgment
+            // on one slice; the calibrator owns the accumulation across
+            // slices and rounds. A first full chunk has no prior to build on.
+            let calibrated = PolishStyleConfidenceCalibrator.calibrate(
+                modelEvidence,
+                prior: runningPrior,
+                newEvidence: PolishStyleConfidenceCalibrator.NewEvidence(
+                    asrEffectiveCharacterCount: chunkCharacterCount,
+                    asrUserEditedExampleCount: chunk.filter(\.wasUserEdited).count,
+                    replyExampleCount: chunkReplyExamples.count,
+                    replyFinalEditCount: chunkReplyFinalEditCount
+                )
+            )
+            mergedEvidence = calibrated
+            asrExampleCount += chunk.count
+            asrEffectiveCharacterCount += chunkCharacterCount
+            replyExampleCount += chunkReplyExamples.count
+            replyFinalEditCount += chunkReplyFinalEditCount
+
+            if index < chunks.count - 1 {
+                runningPrior = Self.compactPrior(
+                    from: calibrated,
+                    learnedThrough: chunk.last?.learningDate
+                        ?? runningPrior?.learnedThrough ?? Date.distantPast,
+                    cumulativeASRExampleCount: asrExampleCount,
+                    cumulativeASREffectiveCharacterCount: asrEffectiveCharacterCount,
+                    cumulativeReplyExampleCount: replyExampleCount,
+                    cumulativeReplyFinalEditCount: replyFinalEditCount
                 )
             }
-        let replyExampleCount = (prior?.cumulativeReplyExampleCount ?? 0)
-            + selectedReplyExamples.count
-        let replyFinalEditCount = (prior?.cumulativeReplyFinalEditCount ?? 0)
-            + selectedReplyExamples.filter { Self.normalized($0.finalEdit) != nil }.count
+        }
+        guard let evidence = mergedEvidence else {
+            throw PolishStyleLearningError.invalidResponse
+        }
         let generatedAt = Date()
         let metadata = PolishStylePack.LearningMetadata(
             schemaVersion: Self.learningSchemaVersion,
@@ -658,8 +758,10 @@ public actor PolishStyleLearningService {
             outputLanguage: outputLanguage,
             notifiesManagedCredits: notifiesManagedCredits
         )
-        let newestLearnedExample = (
-            selectedASRExamples.map(\.createdAt) + selectedReplyExamples.map(\.createdAt)
+        // A truncated catch-up window resumes right after its cutoff; anything
+        // newer stays "new" for the next round instead of being marked learned.
+        let newestLearnedExample = window.cutoff ?? (
+            selectedASRExamples.map(\.learningDate) + selectedReplyExamples.map(\.learningDate)
         ).max()
         let learnedThrough = [newestLearnedExample, prior?.learnedThrough]
             .compactMap { $0 }
@@ -785,7 +887,12 @@ public actor PolishStyleLearningService {
             id: activeStyleID,
             userCatalog: catalog
         )
-        let selectedExamples = selectExamples(from: corpus.examples)
+        // Idempotent on a window `learnStyle` already selected, so a catch-up
+        // (oldest-first) selection is not re-cut newest-first here.
+        let selectedExamples = selectExamples(
+            from: corpus.examples,
+            catchUp: prior != nil
+        )
         let baselineStyle = PolishStylePackCatalog.resolve(
             id: "builtin.chat",
             userCatalog: catalog
@@ -799,7 +906,15 @@ public actor PolishStyleLearningService {
         let payload = EvidenceRequestPayload(
             schemaVersion: learningSchemaVersion,
             prior: prior.map {
-                PriorInput(learnedThrough: $0.learnedThrough, asr: $0.asr, reply: $0.reply)
+                PriorInput(
+                    learnedThrough: $0.learnedThrough,
+                    confidence: $0.confidence,
+                    cumulativeASREffectiveCharacterCount:
+                        $0.cumulativeASREffectiveCharacterCount,
+                    cumulativeReplyExampleCount: $0.cumulativeReplyExampleCount,
+                    asr: $0.asr,
+                    reply: $0.reply
+                )
             },
             asr: ASRInput(
                 residualBaseline: reference(
@@ -822,7 +937,7 @@ public actor PolishStyleLearningService {
                 }
             ),
             reply: ReplyInput(
-                examples: selectReplyExamples(from: replyExamples).map {
+                examples: selectReplyExamples(from: replyExamples, catchUp: prior != nil).map {
                     ReplyExamplePayload(
                         receivedMessage: $0.receivedMessage,
                         ordinaryCandidate: $0.ordinaryCandidate,
@@ -992,14 +1107,21 @@ public actor PolishStyleLearningService {
         - Set status to "sufficient" only when total confidence is at least 0.5.
 
         INCREMENTAL MERGE (only when the payload contains prior):
-        - prior is this user's previously learned profile, already decayed for
+        - prior is this user's previously learned profile, lightly decayed for
           age. It summarizes older evidence that is no longer in the payload.
           Unlike the contamination style prompts, it is evidence about the user.
           asr.examples and reply.examples contain only newer observations.
+        - prior.confidence is the previous overall confidence, and
+          prior.cumulativeASREffectiveCharacterCount and
+          prior.cumulativeReplyExampleCount say how much older evidence it
+          rests on. The newer examples are usually a small fraction of that.
         - Return one merged profile covering prior and the newer examples.
+        - A small newer sample is less informative than the prior, not
+          contradictory. Do not lower the overall confidence below
+          prior.confidence unless newer examples contradict prior traits;
+          raise it when they consistently support them.
         - Keep every prior trait the newer examples do not contradict, at its
-          given confidence or lower. Never raise a prior trait without new
-          support.
+          given confidence. Never raise a prior trait without new support.
         - When newer examples support a prior trait, keep its name, add the new
           support to its supportCount, and you may raise its confidence.
         - When newer examples contradict a prior trait, lower its confidence and
@@ -1125,22 +1247,151 @@ public actor PolishStyleLearningService {
         """
     }
 
-    private static func selectExamples(
-        from examples: [PolishStyleLearningExample]
+    /// The evidence one request carries. `cutoff` is set only when a catch-up
+    /// window was truncated: everything at or before it has been consumed in
+    /// both domains, everything after it is still new.
+    struct LearningWindow {
+        let asr: [PolishStyleLearningExample]
+        let reply: [PolishStyleReplyLearningExample]
+        let cutoff: Date?
+    }
+
+    static func selectLearningWindow(
+        asr: [PolishStyleLearningExample],
+        reply: [PolishStyleReplyLearningExample],
+        incremental: Bool
+    ) -> LearningWindow {
+        guard incremental else {
+            return LearningWindow(
+                asr: selectExamples(from: asr),
+                reply: selectReplyExamples(from: reply),
+                cutoff: nil
+            )
+        }
+        let asrOldestFirst = asr.sorted { $0.learningDate < $1.learningDate }
+        let asrWindow = catchUpWindow(from: asrOldestFirst)
+        let replyOldestFirst = reply.sorted { $0.learningDate < $1.learningDate }
+        let replyWindow = Array(replyOldestFirst.prefix(maximumReplyExamples))
+
+        // Each truncated domain stops at its own last example; the earlier
+        // stop wins so neither domain skips evidence the other has not reached.
+        var cutoffs: [Date] = []
+        if asrWindow.count < asrOldestFirst.count, let last = asrWindow.last {
+            cutoffs.append(last.learningDate)
+        }
+        if replyWindow.count < replyOldestFirst.count, let last = replyWindow.last {
+            cutoffs.append(last.learningDate)
+        }
+        let cutoff = cutoffs.min()
+        let limit = cutoff ?? .distantFuture
+        return LearningWindow(
+            asr: asrWindow
+                .filter { $0.learningDate <= limit }
+                .map(boundedExample),
+            reply: replyWindow
+                .filter { $0.learningDate <= limit }
+                .compactMap(boundedReplyExample),
+            cutoff: cutoff
+        )
+    }
+
+    /// Oldest-first prefix that stops once the run's character budget is
+    /// reached (the example that crosses it is kept, as in `trainingWindow`).
+    private static func catchUpWindow(
+        from oldestFirst: [PolishStyleLearningExample]
     ) -> [PolishStyleLearningExample] {
-        PolishStyleLearningCorpusBuilder.trainingWindow(from: examples)
-            .examples
-            .map(boundedExample)
+        var selected: [PolishStyleLearningExample] = []
+        var characterCount = 0
+        for example in oldestFirst {
+            selected.append(example)
+            characterCount += PolishStyleLearningCorpusBuilder.effectiveCharacterCount(
+                in: example.prePolishText
+            )
+            if characterCount
+                >= PolishStyleLearningCorpusBuilder.learningMaximumEffectiveCharacterCount {
+                break
+            }
+        }
+        return selected
+    }
+
+    static func effectiveCharacterCount(of examples: [PolishStyleLearningExample]) -> Int {
+        examples.reduce(into: 0) { count, example in
+            count += PolishStyleLearningCorpusBuilder.effectiveCharacterCount(
+                in: example.prePolishText
+            )
+        }
+    }
+
+    /// Splits a chronological window into evidence requests. A chunk closes at
+    /// `maximumChunkEffectiveCharacterCount` effective characters or
+    /// `maximumChunkPayloadCharacters` of before+after text, whichever comes
+    /// first, so each request stays well inside the provider budget however
+    /// many short entries make up the window. An empty window still yields one
+    /// (empty) chunk: reply feedback can be learned without dictation.
+    static func evidenceChunks(
+        from examples: [PolishStyleLearningExample]
+    ) -> [[PolishStyleLearningExample]] {
+        guard !examples.isEmpty else { return [[]] }
+        var chunks: [[PolishStyleLearningExample]] = []
+        var current: [PolishStyleLearningExample] = []
+        var currentCharacters = 0
+        var currentPayload = 0
+        for example in examples {
+            let characters = PolishStyleLearningCorpusBuilder.effectiveCharacterCount(
+                in: example.prePolishText
+            )
+            let payload = example.prePolishText.count + example.finalText.count
+            if !current.isEmpty,
+               currentCharacters + characters > maximumChunkEffectiveCharacterCount
+                || currentPayload + payload > maximumChunkPayloadCharacters {
+                chunks.append(current)
+                current = []
+                currentCharacters = 0
+                currentPayload = 0
+            }
+            current.append(example)
+            currentCharacters += characters
+            currentPayload += payload
+        }
+        if !current.isEmpty { chunks.append(current) }
+        return chunks
+    }
+
+    private static func selectExamples(
+        from examples: [PolishStyleLearningExample],
+        catchUp: Bool = false
+    ) -> [PolishStyleLearningExample] {
+        if catchUp {
+            return catchUpWindow(from: examples.sorted { $0.learningDate < $1.learningDate })
+                .map(boundedExample)
+        }
+        // 2,500 is only the unlock gate; every available example is used,
+        // newest first, up to the learning cap.
+        return PolishStyleLearningCorpusBuilder.trainingWindow(
+            from: examples,
+            maximumCharacterCount:
+                PolishStyleLearningCorpusBuilder.learningMaximumEffectiveCharacterCount
+        )
+        .examples
+        .map(boundedExample)
     }
 
     private static func selectReplyExamples(
-        from examples: [PolishStyleReplyLearningExample]
+        from examples: [PolishStyleReplyLearningExample],
+        catchUp: Bool = false
     ) -> [PolishStyleReplyLearningExample] {
-        examples
-            .sorted { $0.createdAt > $1.createdAt }
+        if catchUp {
+            return examples
+                .sorted { $0.learningDate < $1.learningDate }
+                .prefix(maximumReplyExamples)
+                .compactMap(boundedReplyExample)
+        }
+        return examples
+            .sorted { $0.learningDate > $1.learningDate }
             .prefix(maximumReplyExamples)
             .compactMap(boundedReplyExample)
-            .sorted { $0.createdAt < $1.createdAt }
+            .sorted { $0.learningDate < $1.learningDate }
     }
 
     private static func styleReferences(
@@ -1247,7 +1498,10 @@ public actor PolishStyleLearningService {
             cumulativeASRExampleCount: prior.cumulativeASRExampleCount,
             cumulativeASREffectiveCharacterCount: prior.cumulativeASREffectiveCharacterCount,
             cumulativeReplyExampleCount: prior.cumulativeReplyExampleCount,
-            cumulativeReplyFinalEditCount: prior.cumulativeReplyFinalEditCount
+            cumulativeReplyFinalEditCount: prior.cumulativeReplyFinalEditCount,
+            // Only individual traits age. The overall confidence is the
+            // calibrator's anchor and must reach the model undiminished.
+            confidence: prior.confidence
         )
     }
 
@@ -1291,7 +1545,8 @@ public actor PolishStyleLearningService {
                 cumulativeASRExampleCount: cumulativeASRExampleCount,
                 cumulativeASREffectiveCharacterCount: cumulativeASREffectiveCharacterCount,
                 cumulativeReplyExampleCount: cumulativeReplyExampleCount,
-                cumulativeReplyFinalEditCount: cumulativeReplyFinalEditCount
+                cumulativeReplyFinalEditCount: cumulativeReplyFinalEditCount,
+                confidence: evidence.confidence
             )
         }
 
@@ -1336,7 +1591,8 @@ public actor PolishStyleLearningService {
             polishStyleID: example.polishStyleID,
             polishStylePrompt: example.polishStylePrompt,
             wasUserEdited: example.wasUserEdited,
-            createdAt: example.createdAt
+            createdAt: example.createdAt,
+            modifiedAt: example.modifiedAt
         )
     }
 
