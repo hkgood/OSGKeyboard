@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.7] - 2026-12-13
+
 ### Added
 - **Personal hotwords**: Learn recurring names from final dictation and keyboard selections. Both managed and BYOK Volcengine requests carry the same ranked dictionary. / **个人热词**：从听写结果和键盘选词中学习常用专名，积分托管与自备密钥的火山识别请求使用相同的热词排序。
 - **App filing information**: Settings → About now displays the complete App filing number and links directly to the MIIT filing system for public verification. / **App 备案信息**：「设置 → 关于」现已展示完整的 App 备案号，并可直接前往工信部备案系统查询核对。
