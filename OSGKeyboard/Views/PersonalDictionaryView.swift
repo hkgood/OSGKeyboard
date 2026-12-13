@@ -16,6 +16,8 @@ struct PersonalDictionaryView: View {
 
     @State private var dictionary: PersonalDictionary = AppGroupStore().personalDictionary
     @State private var searchText: String = ""
+    @State private var learnedOnly = false
+    @State private var confirmRemoveLearned = false
     @State private var showClearAllConfirmation = false
     @State private var showEntrySheet = false
     @State private var editingEntry: PersonalDictionary.Entry?
@@ -80,7 +82,7 @@ struct PersonalDictionaryView: View {
                 saveEntry(
                     term: term,
                     editingID: editingEntry?.id,
-                    source: editingEntry?.source ?? .manual
+                    source: editingEntry?.learningOrigin == nil ? (editingEntry?.source ?? .manual) : .manual
                 )
             }
         }
@@ -89,6 +91,7 @@ struct PersonalDictionaryView: View {
             await PersonalDictionaryCloudSync.shared.pullAndMergeIfEnabled()
             reloadFromStore()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .learnedHotwords)) { _ in reloadFromStore() }
         .onReceive(
             NotificationCenter.default.publisher(for: .personalDictionaryDidSyncFromCloud)
         ) { _ in
@@ -101,6 +104,19 @@ struct PersonalDictionaryView: View {
     private var list: some View {
         ScrollView {
             CardPageContent(topPadding: Spacing.lg) {
+                if dictionary.entries.contains(where: { $0.learningOrigin != nil }) {
+                    Toggle(AppL10n.string("hotwords.only"), isOn: $learnedOnly)
+                    if learnedOnly {
+                        Button(AppL10n.string("hotwords.remove"), role: .destructive) {
+                            confirmRemoveLearned = true
+                        }
+                        .confirmationDialog(AppL10n.string("hotwords.remove"), isPresented: $confirmRemoveLearned) {
+                            Button(AppL10n.string("hotwords.remove"), role: .destructive) {
+                                removeEntries(store.personalDictionary.entries.filter { $0.learningOrigin != nil })
+                            }
+                        }
+                    }
+                }
                 ForEach(filteredSections, id: \.0) { category, items in
                     CardSection(
                         title: SharedL10n.string(category.labelKey, language: config.uiLanguage)
@@ -144,7 +160,7 @@ struct PersonalDictionaryView: View {
                         .foregroundStyle(palette.textPrimary)
                         .lineLimit(1)
                     HStack(spacing: 6) {
-                        Text(SharedL10n.string(entry.source.labelKey, language: config.uiLanguage))
+                        Text(entry.learningOrigin == nil ? SharedL10n.string(entry.source.labelKey, language: config.uiLanguage) : AppL10n.string("hotwords.auto"))
                             .font(TypeStyle.caption2)
                             .foregroundStyle(palette.textTertiary)
                         if generatingAliasEntryIDs.contains(entry.id) {
@@ -219,7 +235,9 @@ struct PersonalDictionaryView: View {
                 return entry.aliases.contains(where: { $0.lowercased().contains(needle) })
             }
         }
-        let grouped = Dictionary(grouping: filtered, by: { $0.category })
+        let visible = learnedOnly && dictionary.entries.contains(where: { $0.learningOrigin != nil })
+            ? filtered.filter { $0.learningOrigin != nil } : filtered
+        let grouped = Dictionary(grouping: visible, by: { $0.category })
         return PersonalDictionary.Entry.Category.allCases.compactMap { category in
             guard let bucket = grouped[category], !bucket.isEmpty else { return nil }
             let sorted = bucket.sorted {
@@ -255,22 +273,35 @@ struct PersonalDictionaryView: View {
     }
 
     private func delete(_ entry: PersonalDictionary.Entry) {
-        dictionary.recordDeletion(of: entry.id)
-        generatingAliasEntryIDs.remove(entry.id)
-        persist()
+        removeEntries([entry])
+    }
+
+    private func removeEntries(_ entries: [PersonalDictionary.Entry]) {
+        let defaults = UserDefaults.standard
+        var blocked = Set(defaults.stringArray(forKey: HotwordLearning.blockedKey) ?? [])
+        blocked.formUnion(entries.map { HotwordLearning.key($0.term) })
+        defaults.set(Array(blocked), forKey: HotwordLearning.blockedKey)
+        generatingAliasEntryIDs.subtract(entries.map(\.id))
+        persist { dictionary in
+            for entry in entries { dictionary.recordDeletion(of: entry.id) }
+        }
     }
 
     private func clearAll() {
-        dictionary.recordClearAll()
         generatingAliasEntryIDs = []
-        persist()
+        persist { $0.recordClearAll() }
     }
 
-    private func persist() {
-        dictionary.version += 1
-        store.setPersonalDictionary(dictionary)
+    private func persist(_ change: (inout PersonalDictionary) -> Void) {
+        guard let result = store.updatePersonalDictionary({ dictionary -> Bool? in
+            change(&dictionary)
+            dictionary.version += 1
+            return true
+        }) else { return }
+        dictionary = result.dictionary
+        if !dictionary.entries.contains(where: { $0.learningOrigin != nil }) { learnedOnly = false }
         Task {
-            try? await PersonalDictionaryCloudSync.shared.pushLocalIfEnabled(dictionary)
+            try? await PersonalDictionaryCloudSync.shared.pushLocalIfEnabled(result.dictionary)
         }
     }
 

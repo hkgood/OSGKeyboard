@@ -260,6 +260,7 @@ struct HomeView: View {
             refreshPermissionStatuses()
             refreshDictionarySuggestions()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .learnedHotwords)) { _ in refreshDictionarySuggestions() }
         .onReceive(NotificationCenter.default.publisher(for: .personalDictionaryDidSyncFromCloud)) { _ in
             refreshDictionarySuggestions()
         }

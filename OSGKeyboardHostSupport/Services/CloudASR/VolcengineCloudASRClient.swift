@@ -19,7 +19,6 @@ struct VolcengineCloudASRClient: CloudASRTranscribing, CloudASRStreamingCapable 
 
     static let targetChunkBytes = 6_400 // 200 ms @ 16 kHz, 16-bit, mono.
     static let finalTimeout: TimeInterval = 12
-    private static let hotwordCap = 80
 
     func prepare(dictionary: PersonalDictionary) async throws {}
 
@@ -100,6 +99,7 @@ struct VolcengineCloudASRClient: CloudASRTranscribing, CloudASRStreamingCapable 
     ) throws -> Data {
         var request: [String: Any] = [
             "model_name": "bigmodel",
+            "result_type": "full",
             "enable_itn": true,
             "enable_punc": true,
             "show_utterances": true,
@@ -111,7 +111,7 @@ struct VolcengineCloudASRClient: CloudASRTranscribing, CloudASRStreamingCapable 
             "force_to_speech_time": 1_000
         ]
         if let context = hotwordContext(dictionary: dictionary) {
-            request["context"] = context
+            request["corpus"] = ["context": context]
         }
 
         let payload: [String: Any] = [
@@ -129,16 +129,7 @@ struct VolcengineCloudASRClient: CloudASRTranscribing, CloudASRStreamingCapable 
     }
 
     private static func hotwordContext(dictionary: PersonalDictionary) -> String? {
-        var seen: [String] = []
-        for word in dictionary.asrHotwords() {
-            let trimmed = word.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { continue }
-            guard !seen.contains(where: { $0.caseInsensitiveCompare(trimmed) == .orderedSame }) else {
-                continue
-            }
-            seen.append(trimmed)
-            if seen.count >= hotwordCap { break }
-        }
+        let seen = dictionary.volcengineHotwords()
         guard !seen.isEmpty else { return nil }
         let words = seen.map { ["word": $0] }
         guard let data = try? JSONSerialization.data(withJSONObject: ["hotwords": words]) else {

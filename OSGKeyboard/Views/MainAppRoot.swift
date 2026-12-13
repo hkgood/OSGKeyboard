@@ -187,6 +187,7 @@ struct MainAppRoot: View {
         } message: {
             Text(AppL10n.string(eventOutcomeMessage))
         }
+        .modifier(HotwordLearningModifier(flow: flowManager))
         .onAppear {
             flowManager.setAppForeground(scenePhase == .active)
             // Register the URL handler BEFORE the foreground auto-start.

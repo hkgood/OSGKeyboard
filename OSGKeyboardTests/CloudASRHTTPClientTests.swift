@@ -246,6 +246,8 @@ final class CloudASRHTTPClientTests: XCTestCase {
     }
 
     func testManagedSessionCreatesAuthorizedRequestAndStreamsBoundedPCM() async throws {
+        var dictionary = PersonalDictionary()
+        dictionary.upsertManual(term: "MiniMax")
         let http = FakeManagedASRHTTPClient(responses: [
             .init(status: 201, data: managedSessionDescriptor(maxFrameBytes: 4))
         ])
@@ -262,7 +264,7 @@ final class CloudASRHTTPClientTests: XCTestCase {
 
         let live = try await client.openStreamingSession(
             locale: Locale(identifier: "zh-Hans"),
-            dictionary: .empty,
+            dictionary: dictionary,
             onPartial: { partials.append($0) }
         )
         // Three samples become six PCM16LE bytes and must be split 4 + 2.
@@ -274,6 +276,9 @@ final class CloudASRHTTPClientTests: XCTestCase {
         let requests = await http.requests
         let create = try XCTUnwrap(requests.first)
         XCTAssertEqual(create.httpMethod, "POST")
+        let header = try XCTUnwrap(create.value(forHTTPHeaderField: "X-ASR-Hotwords"))
+        let words = try JSONDecoder().decode([String].self, from: XCTUnwrap(Data(base64Encoded: header)))
+        XCTAssertEqual(words, dictionary.volcengineHotwords())
         XCTAssertEqual(create.url?.path, "/v1/gateway/asr/sessions")
         XCTAssertEqual(create.value(forHTTPHeaderField: "Authorization"), "Bearer grant-token")
         XCTAssertEqual(create.value(forHTTPHeaderField: "X-Request-ID"), "request_12345678")
@@ -511,6 +516,8 @@ final class CloudASRHTTPClientTests: XCTestCase {
         {"result":{"utterances":[{"text":"批量","definite":false}]}}
         {"result":{"utterances":[{"text":"批量结果","definite":true}]}}
         """#.utf8)
+        var dictionary = PersonalDictionary()
+        dictionary.upsertManual(term: "MiniMax")
         let http = FakeManagedASRHTTPClient(responses: [.init(status: 200, data: payload)])
         let client = managedClient(
             http: http,
@@ -521,12 +528,15 @@ final class CloudASRHTTPClientTests: XCTestCase {
             samples: [Float](repeating: 0.1, count: 1_600),
             sampleRate: 16_000,
             locale: Locale(identifier: "zh-Hans"),
-            dictionary: .empty
+            dictionary: dictionary
         )
 
         XCTAssertEqual(text, "批量结果")
         let requests = await http.requests
         let request = try XCTUnwrap(requests.first)
+        let header = try XCTUnwrap(request.value(forHTTPHeaderField: "X-ASR-Hotwords"))
+        let words = try JSONDecoder().decode([String].self, from: XCTUnwrap(Data(base64Encoded: header)))
+        XCTAssertEqual(words, dictionary.volcengineHotwords())
         XCTAssertEqual(request.url?.path, "/v1/gateway/asr")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer grant-token")
         XCTAssertEqual(request.value(forHTTPHeaderField: "X-Request-ID"), "request_12345678")

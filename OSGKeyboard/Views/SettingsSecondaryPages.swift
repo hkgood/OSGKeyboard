@@ -239,6 +239,7 @@ struct TextPolishSettingsView: View {
 // MARK: - General (appearance, keyboard, sync)
 
 struct GeneralSettingsView: View {
+    @AppStorage(HotwordLearning.enabledKey) private var learnHotwords = true
     @Environment(\.themePalette) private var palette: ThemePalette
     @ObservedObject var config: ProviderConfig
     @ObservedObject private var typingConfiguration = TypingInputConfiguration.shared
@@ -285,6 +286,16 @@ struct GeneralSettingsView: View {
                             )
                         }
                         .buttonStyle(.plain)
+
+                        Divider().background(palette.divider)
+
+                        Toggle(isOn: $learnHotwords) {
+                            Text(AppL10n.string("hotwords.learn", language: config.uiLanguage))
+                                .font(TypeStyle.body)
+                                .foregroundStyle(palette.textPrimary)
+                        }
+                        .tint(palette.accent)
+                        .settingsListRow()
 
                         Divider().background(palette.divider)
 

@@ -1177,3 +1177,11 @@
 "settings.analytics.section" = "隐私";
 "settings.analytics.title" = "产品分析";
 "settings.analytics.description" = "通过有限的第一方事件帮助改进可靠性。绝不收集键盘输入、音频、转录、Prompt、模型输出、凭证或个人标识。关闭后会删除本机尚未上传的事件。";
+
+"hotwords.learn" = "自动学习热词";
+
+
+
+"hotwords.auto" = "自动学习";
+"hotwords.only" = "仅显示自动学习的词";
+"hotwords.remove" = "删除全部自动学习的词并停止重新学习这些词";

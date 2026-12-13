@@ -80,6 +80,12 @@ public struct PersonalDictionary: Codable, Sendable, Equatable {
         public var createdAt: Date
         /// Last mutation time — used for iCloud merge conflict resolution.
         public var updatedAt: Date
+        public enum LearningOrigin: String, Codable, Sendable {
+            case typing, voice, both
+        }
+
+        public var learningOrigin: LearningOrigin?
+        public var lastUsedAt: Date?
         public var usageCount: Int
 
         public init(
@@ -110,6 +116,7 @@ public struct PersonalDictionary: Codable, Sendable, Equatable {
             case source
             case createdAt
             case updatedAt
+            case learningOrigin, lastUsedAt
             case usageCount
         }
 
@@ -122,6 +129,8 @@ public struct PersonalDictionary: Codable, Sendable, Equatable {
             source = try container.decode(Source.self, forKey: .source)
             createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
             updatedAt = try container.decodeIfPresent(Date.self, forKey: .updatedAt) ?? createdAt
+            learningOrigin = try container.decodeIfPresent(LearningOrigin.self, forKey: .learningOrigin)
+            lastUsedAt = try container.decodeIfPresent(Date.self, forKey: .lastUsedAt)
             usageCount = try container.decodeIfPresent(Int.self, forKey: .usageCount) ?? 0
         }
 
@@ -134,6 +143,8 @@ public struct PersonalDictionary: Codable, Sendable, Equatable {
             try container.encode(source, forKey: .source)
             try container.encode(createdAt, forKey: .createdAt)
             try container.encode(updatedAt, forKey: .updatedAt)
+            try container.encodeIfPresent(learningOrigin, forKey: .learningOrigin)
+            try container.encodeIfPresent(lastUsedAt, forKey: .lastUsedAt)
             try container.encode(usageCount, forKey: .usageCount)
         }
 
@@ -308,6 +319,7 @@ extension PersonalDictionary {
             let termChanged = entry.term.caseInsensitiveCompare(trimmed) != .orderedSame
             entry.term = trimmed
             entry.category = category
+            entry.learningOrigin = nil
             entry.source = source
             if termChanged || regenerateAliases {
                 entry.aliases = []
@@ -323,6 +335,7 @@ extension PersonalDictionary {
             var entry = entries[idx]
             entry.term = trimmed
             entry.category = category
+            entry.learningOrigin = nil
             entry.source = source
             entry.updatedAt = Date()
             entries[idx] = entry

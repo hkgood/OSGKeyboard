@@ -137,3 +137,48 @@ extension PersonalDictionary {
         }
     }
 }
+
+extension PersonalDictionary.Entry {
+    var hotwordPriority: Int {
+        switch learningOrigin {
+        case .both: return 85
+        case .typing: return 75
+        case .voice: return 65
+        case nil:
+            switch source {
+            case .manual: return 100
+            case .recentEdit: return 95
+            case .history, .contacts: return 90
+            }
+        }
+    }
+}
+
+extension PersonalDictionary {
+    /// One bounded, ordered list for the direct and gateway SAUC requests.
+    public func volcengineHotwords() -> [String] {
+        let ranked = effectiveEntries.sorted {
+            if $0.hotwordPriority != $1.hotwordPriority { return $0.hotwordPriority > $1.hotwordPriority }
+            if $0.usageCount != $1.usageCount { return $0.usageCount > $1.usageCount }
+            let left = $0.lastUsedAt ?? $0.createdAt
+            let right = $1.lastUsedAt ?? $1.createdAt
+            if left != right { return left > right }
+            return $0.term < $1.term
+        }
+        var words = [String]()
+        var seen = Set<String>()
+        var bytes = 2
+        for entry in ranked {
+            let word = entry.term.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !word.isEmpty, word.utf8.count <= 128,
+                  word.rangeOfCharacter(from: .controlCharacters) == nil,
+                  seen.insert(word.lowercased()).inserted,
+                  let size = try? JSONEncoder().encode(word).count,
+                  bytes + size + 1 <= 3072 else { continue }
+            bytes += size + 1
+            words.append(word)
+            if words.count == 80 { break }
+        }
+        return words
+    }
+}

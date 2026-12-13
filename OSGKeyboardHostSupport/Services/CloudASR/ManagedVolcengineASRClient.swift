@@ -306,7 +306,7 @@ public struct ManagedVolcengineASRClient: CloudASRTranscribing, CloudASRStreamin
         dictionary: PersonalDictionary,
         onPartial: @escaping @Sendable (String) -> Void
     ) async throws -> any CloudASRStreamingSession {
-        _ = dictionary
+        let hotwords = dictionary.volcengineHotwords()
         try validateConfiguration()
         let requestID = requestID()
         var grant = try await resolvedGrant()
@@ -315,7 +315,7 @@ public struct ManagedVolcengineASRClient: CloudASRTranscribing, CloudASRStreamin
             descriptor = try await createSession(
                 grant: grant,
                 requestID: requestID,
-                locale: locale
+                hotwords: hotwords
             )
         } catch is CancellationError {
             throw CancellationError()
@@ -324,7 +324,7 @@ public struct ManagedVolcengineASRClient: CloudASRTranscribing, CloudASRStreamin
             descriptor = try await createSession(
                 grant: grant,
                 requestID: requestID,
-                locale: locale
+                hotwords: hotwords
             )
         }
 
@@ -363,7 +363,7 @@ public struct ManagedVolcengineASRClient: CloudASRTranscribing, CloudASRStreamin
         dictionary: PersonalDictionary
     ) async throws -> String {
         _ = locale
-        _ = dictionary
+        let hotwords = dictionary.volcengineHotwords()
         guard !samples.isEmpty else { throw ManagedCloudASRError.emptyResult }
         guard sampleRate == 16_000 else { throw ManagedCloudASRError.invalidConfiguration }
         try validateConfiguration()
@@ -378,6 +378,7 @@ public struct ManagedVolcengineASRClient: CloudASRTranscribing, CloudASRStreamin
         do {
             return try await transcribeBatch(
                 pcm: pcm,
+                hotwords: hotwords,
                 durationMillis: durationMillis,
                 grant: grant,
                 requestID: requestID
@@ -385,6 +386,7 @@ public struct ManagedVolcengineASRClient: CloudASRTranscribing, CloudASRStreamin
         } catch ManagedCloudASRError.grantRejected {
             return try await transcribeBatch(
                 pcm: pcm,
+                hotwords: hotwords,
                 durationMillis: durationMillis,
                 grant: try await resolvedGrant(forceRefresh: true),
                 requestID: requestID
@@ -394,6 +396,7 @@ public struct ManagedVolcengineASRClient: CloudASRTranscribing, CloudASRStreamin
 
     private func transcribeBatch(
         pcm: Data,
+        hotwords: [String],
         durationMillis: Int64,
         grant: String,
         requestID: String
@@ -403,6 +406,10 @@ public struct ManagedVolcengineASRClient: CloudASRTranscribing, CloudASRStreamin
         request.httpMethod = "POST"
         request.timeoutInterval = 90
         request.setValue("Bearer \(grant)", forHTTPHeaderField: "Authorization")
+        if !hotwords.isEmpty {
+            let encoded = try JSONEncoder().encode(hotwords).base64EncodedString()
+            request.setValue(encoded, forHTTPHeaderField: "X-ASR-Hotwords")
+        }
         request.setValue(requestID, forHTTPHeaderField: "X-Request-ID")
         request.setValue("\(durationMillis)", forHTTPHeaderField: "X-Audio-Duration-Ms")
         request.setValue("pcm", forHTTPHeaderField: "X-Audio-Format")
@@ -434,18 +441,22 @@ public struct ManagedVolcengineASRClient: CloudASRTranscribing, CloudASRStreamin
     private func createSession(
         grant: String,
         requestID: String,
-        locale: Locale
+        hotwords: [String]
     ) async throws -> SessionDescriptor {
         let url = try endpointURL(path: "/v1/gateway/asr/sessions")
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.timeoutInterval = connectTimeout
         request.setValue("Bearer \(grant)", forHTTPHeaderField: "Authorization")
+        if !hotwords.isEmpty {
+            let encoded = try JSONEncoder().encode(hotwords).base64EncodedString()
+            request.setValue(encoded, forHTTPHeaderField: "X-ASR-Hotwords")
+        }
         request.setValue(requestID, forHTTPHeaderField: "X-Request-ID")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(
             CreateSessionRequest(
-                language: Self.languageHint(from: locale),
+                language: nil,
                 estimatedDurationMillis: estimatedDurationMillis
             )
         )
@@ -569,15 +580,6 @@ public struct ManagedVolcengineASRClient: CloudASRTranscribing, CloudASRStreamin
         components.fragment = nil
         guard let url = components.url else { throw ManagedCloudASRError.invalidResult }
         return url
-    }
-
-    private static func languageHint(from locale: Locale) -> String? {
-        let identifier = locale.identifier.lowercased()
-        if identifier.hasPrefix("zh") { return "zh" }
-        if identifier.hasPrefix("en") { return "en" }
-        if identifier.hasPrefix("ja") { return "ja" }
-        if identifier.hasPrefix("ko") { return "ko" }
-        return nil
     }
 
     private static func finalText(from data: Data) throws -> String {

@@ -138,11 +138,20 @@ extension PersonalDictionary {
     }
 
     private static func resolveEntryConflict(existing: Entry, incoming: Entry) -> Entry {
-        incoming.updatedAt >= existing.updatedAt ? incoming : existing
+        if (existing.learningOrigin == nil) != (incoming.learningOrigin == nil) {
+            return existing.learningOrigin == nil ? existing : incoming
+        }
+        var winner = incoming.updatedAt >= existing.updatedAt ? incoming : existing
+        if existing.term == incoming.term {
+            winner.usageCount = max(existing.usageCount, incoming.usageCount)
+            winner.lastUsedAt = later(of: existing.lastUsedAt, and: incoming.lastUsedAt)
+            if existing.learningOrigin == .both || incoming.learningOrigin == .both { winner.learningOrigin = .both }
+        }
+        return winner
     }
 
     private static func mergeSameTerm(existing: Entry, incoming: Entry) -> Entry {
-        let winner = incoming.updatedAt >= existing.updatedAt ? incoming : existing
+        let winner = resolveEntryConflict(existing: existing, incoming: incoming)
         let loser = winner.id == existing.id ? incoming : existing
         var merged = winner
         merged.aliases = unionAliases(

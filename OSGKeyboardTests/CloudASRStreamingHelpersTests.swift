@@ -67,7 +67,8 @@ final class CloudASRStreamingHelpersTests: XCTestCase {
         let request = try XCTUnwrap(json["request"] as? [String: Any])
         XCTAssertEqual(request["enable_nonstream"] as? Bool, true)
         XCTAssertEqual(request["show_utterances"] as? Bool, true)
-        let context = try XCTUnwrap(request["context"] as? String)
+        let corpus = try XCTUnwrap(request["corpus"] as? [String: Any])
+        let context = try XCTUnwrap(corpus["context"] as? String)
         XCTAssertTrue(context.contains("OSGKeyboard"))
         XCTAssertTrue(context.contains("Kubernetes"))
         let audio = try XCTUnwrap(json["audio"] as? [String: Any])
@@ -90,7 +91,8 @@ final class CloudASRStreamingHelpersTests: XCTestCase {
             JSONSerialization.jsonObject(with: data) as? [String: Any]
         )
         let request = try XCTUnwrap(json["request"] as? [String: Any])
-        let context = try XCTUnwrap(request["context"] as? String)
+        let corpus = try XCTUnwrap(request["corpus"] as? [String: Any])
+        let context = try XCTUnwrap(corpus["context"] as? String)
         let contextData = try XCTUnwrap(context.data(using: .utf8))
         let contextJSON = try XCTUnwrap(
             JSONSerialization.jsonObject(with: contextData) as? [String: Any]

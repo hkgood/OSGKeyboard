@@ -1177,3 +1177,11 @@
 "settings.analytics.section" = "Privacy";
 "settings.analytics.title" = "Product Analytics";
 "settings.analytics.description" = "Helps improve reliability with limited first-party events. Keyboard input, audio, transcripts, prompts, model output, credentials, and personal identifiers are never collected. Turning this off deletes queued events from this device.";
+
+"hotwords.learn" = "Learn hotwords automatically";
+
+
+
+"hotwords.auto" = "Learned";
+"hotwords.only" = "Show learned terms only";
+"hotwords.remove" = "Remove all learned terms and exclude them from future learning";
