@@ -366,6 +366,7 @@
 "typing.schema.fullPinyin" = "全拼";
 "typing.schema.microsoftDoublePinyin" = "微软双拼";
 "typing.schema.sogouDoublePinyin" = "搜狗双拼";
+"typing.schema.xiaoheDoublePinyin" = "小鹤双拼";
 "settings.typingInput.fuzzy.section" = "模糊音";
 "settings.typingInput.fuzzy.footer" = "默认全部关闭。只开启你需要的组合，避免候选噪音。";
 "settings.typingInput.resources.section" = "输入法资源";
