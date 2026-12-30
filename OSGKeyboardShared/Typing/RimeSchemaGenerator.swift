@@ -1,7 +1,7 @@
 // RimeSchemaGenerator.swift
 // OSGKeyboard · Shared
 //
-// Generates OSG-owned schemas from public Microsoft/Sogou key maps.
+// Generates OSG-owned schemas from public Microsoft/Sogou/Xiaohe key maps.
 // No GPL Rime schema files are copied or distributed.
 
 import Foundation
@@ -15,6 +15,7 @@ public enum RimeSchemaGenerator {
           - schema: \(TypingInputSchema.fullPinyin.rawValue)
           - schema: \(TypingInputSchema.microsoftDoublePinyin.rawValue)
           - schema: \(TypingInputSchema.sogouDoublePinyin.rawValue)
+          - schema: \(TypingInputSchema.xiaoheDoublePinyin.rawValue)
         switcher:
           caption: 输入方案
           hotkeys: []
@@ -40,9 +41,11 @@ public enum RimeSchemaGenerator {
         for inputSchema: TypingInputSchema,
         fuzzyPairs: Set<PinyinFuzzyPair>
     ) -> String {
-        let alphabet = inputSchema == .fullPinyin
-            ? "zyxwvutsrqponmlkjihgfedcba"
-            : "zyxwvutsrqponmlkjihgfedcba;"
+        // Only Microsoft/Sogou use the semicolon key (ing); Xiaohe does not.
+        let alphabet = (inputSchema == .microsoftDoublePinyin
+            || inputSchema == .sogouDoublePinyin)
+            ? "zyxwvutsrqponmlkjihgfedcba;"
+            : "zyxwvutsrqponmlkjihgfedcba"
         // Dialect single-letter syllables must be erased before fuzzy/abbrev
         // so `n/l` cannot revive 嗯 as `l`, and `wom` cannot exact-match 我呒.
         let algebra = dialectEraseRules + fuzzyRules(fuzzyPairs) + algebraRules(for: inputSchema)
@@ -159,6 +162,46 @@ public enum RimeSchemaGenerator {
                 "abbrev/^([a-z]).+$/$1/",
                 // Two-letter initials; do not add this to double pinyin.
                 "abbrev/^([zcs]h).+$/$1/"
+            ]
+
+        case .xiaoheDoublePinyin:
+            // Xiaohe (flypy) public key map. No semicolon key: ing/uai share K.
+            // Zero-initial syllables keep their spelling shape: a->aa, ai->ai,
+            // ang->ah (derive doubles the leading vowel, then finals map).
+            // Uppercase markers prevent transforms from matching each other.
+            return [
+                "erase/^xx$/",
+                "derive/^([jqxy])u$/$1v/",
+                "derive/^([aoe])([ioun])$/$1$1$2/",
+                "xform/^([aoe])(ng)?$/$1$1$2/",
+                "xform/^ye$/YP/",
+                "xform/iu$/Q/",
+                "xform/(.)ei$/$1W/",
+                "xform/[uv]an$/R/",
+                "xform/[uv]e$/T/",
+                "xform/un$/Y/",
+                "xform/^sh/U/",
+                "xform/^ch/I/",
+                "xform/^zh/V/",
+                "xform/uo$/O/",
+                "xform/ie$/P/",
+                "xform/(.)i?ong$/$1S/",
+                "xform/(.)ing$/$1K/",
+                "xform/(.)uai$/$1K/",
+                "xform/[iu]ang$/L/",
+                "xform/ian$/M/",
+                "xform/iao$/N/",
+                "xform/(.)ai$/$1D/",
+                "xform/(.)en$/$1F/",
+                "xform/(.)eng$/$1G/",
+                "xform/(.)ang$/$1H/",
+                "xform/(.)an$/$1J/",
+                "xform/(.)ao$/$1C/",
+                "xform/(.)ou$/$1Z/",
+                "xform/[iu]a$/X/",
+                "xform/ui$/V/",
+                "xform/in$/B/",
+                "xlit/QWRTYUIOPSDFGHLMNJCZXVB/qwrtyuiopsdfghlmnjczxvb/"
             ]
 
         case .microsoftDoublePinyin, .sogouDoublePinyin:
