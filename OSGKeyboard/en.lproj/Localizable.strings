@@ -366,6 +366,7 @@
 "typing.schema.fullPinyin" = "Full Pinyin";
 "typing.schema.microsoftDoublePinyin" = "Microsoft Shuangpin";
 "typing.schema.sogouDoublePinyin" = "Sogou Shuangpin";
+"typing.schema.xiaoheDoublePinyin" = "Xiaohe Shuangpin";
 "settings.typingInput.fuzzy.section" = "Fuzzy Pinyin";
 "settings.typingInput.fuzzy.footer" = "All off by default. Enable only the pairs you need to avoid noisy candidates.";
 "settings.typingInput.resources.section" = "Input Resources";
