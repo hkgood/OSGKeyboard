@@ -56,7 +56,8 @@ final class LibrimeIntegrationTests: XCTestCase {
         let vectors: [(TypingInputSchema, String)] = [
             (.fullPinyin, "nihao"),
             (.microsoftDoublePinyin, "nihk"),
-            (.sogouDoublePinyin, "nihk")
+            (.sogouDoublePinyin, "nihk"),
+            (.xiaoheDoublePinyin, "nihc")
         ]
 
         for (schema, keys) in vectors {
