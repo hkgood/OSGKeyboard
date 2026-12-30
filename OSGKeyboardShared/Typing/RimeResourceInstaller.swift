@@ -72,7 +72,7 @@ public struct RimeResourcePaths: Sendable {
 public actor RimeResourceInstaller {
     public static let shared = RimeResourceInstaller()
     /// Bump when SharedSupport layout / schema / import_tables contract changes.
-    public static let resourceVersion = "2.4.0"
+    public static let resourceVersion = "2.5.0"
 
     public init() {}
 
