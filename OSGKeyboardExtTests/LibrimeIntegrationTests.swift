@@ -88,6 +88,26 @@ final class LibrimeIntegrationTests: XCTestCase {
             }
         }
 
+        // Exercise both finals on K, zero initials and compound initials through librime.
+        bridge.clearComposition()
+        XCTAssertTrue(bridge.selectSchema(TypingInputSchema.xiaoheDoublePinyin.rawValue))
+        for (keys, expected) in [
+            ("bwjk", "北京"), ("kkle", "快乐"), ("anqr", "安全"),
+            ("vsgo", "中国"), ("uhhd", "上海"), ("uurufa", "输入法")
+        ] {
+            bridge.clearComposition()
+            for scalar in keys.utf8 {
+                XCTAssertTrue(bridge.processKeyCode(Int32(scalar), modifiers: 0))
+            }
+            let candidates = bridge.snapshot(withCandidateLimit: 100).candidates
+            guard let match = candidates.first(where: { $0.text == expected }) else {
+                XCTFail("Xiaohe \(keys) missing \(expected): \(candidates.prefix(8).map(\.text))")
+                continue
+            }
+            XCTAssertTrue(bridge.selectCandidate(at: match.index))
+            XCTAssertEqual(bridge.snapshot(withCandidateLimit: 10).commitText, expected)
+        }
+
         // Incomplete multi-syllable input should keep phrase completions and
         // still expose first-syllable characters (PC-IME progressive style).
         bridge.clearComposition()

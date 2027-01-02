@@ -201,7 +201,7 @@ public enum RimeSchemaGenerator {
                 "xform/[iu]a$/X/",
                 "xform/ui$/V/",
                 "xform/in$/B/",
-                "xlit/QWRTYUIOPSDFGHLMNJCZXVB/qwrtyuiopsdfghlmnjczxvb/"
+                "xlit/QWRTYUIOPSDFGHKLMNJCZXVB/qwrtyuiopsdfghklmnjczxvb/"
             ]
 
         case .microsoftDoublePinyin, .sogouDoublePinyin:
