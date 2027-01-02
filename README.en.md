@@ -11,7 +11,7 @@ OSGKeyboard is an AI voice keyboard for iPhone, iPad, and Mac: say it and it's t
 ![Platform](https://img.shields.io/badge/iOS%20%2F%20iPadOS-26%2B-0078D4?logo=apple)
 ![Platform](https://img.shields.io/badge/macOS-15%2B-555?logo=apple)
 ![Swift](https://img.shields.io/badge/Swift-6.0-FA7343?logo=swift)
-![Version](https://img.shields.io/badge/version-2.1.6-3aa05a)
+![Version](https://img.shields.io/badge/version-2.2.0-3aa05a)
 ![License](https://img.shields.io/badge/license-Source%20Available-blue)
 
 [Website](https://osg.osglab.com/?lang=en) · [TestFlight Beta](https://testflight.apple.com/join/c2Bz4qK9) · [中文](./README.md) · [Privacy Policy](https://osg.osglab.com/privacy/) · [Changelog](./CHANGELOG.md)
@@ -28,7 +28,7 @@ OSGKeyboard is an AI voice keyboard for iPhone, iPad, and Mac: say it and it's t
 
 > The public Mac DMG is the signed and notarized historical version 1.1. The macOS target in this repository has moved forward with the 2.2 codebase; build with Xcode 26 for the latest source capabilities.
 >
-> The repository version follows [`project.yml`](./project.yml) (2.1.6, build 132). The `2.1.6` and later entries in CHANGELOG are already reflected in the capability descriptions below.
+> [Current source](./project.yml) is **2.2.0 (build 136)**. See the [release notes](https://download.osglab.com/osgkeyboardversion.html?lang=en) for past versions and the [changelog](./CHANGELOG.md) for unreleased work.
 
 ## One keyboard, four ways to input
 
@@ -43,9 +43,10 @@ OSGKeyboard is an AI voice keyboard for iPhone, iPad, and Mac: say it and it's t
 ### Voice input: on-device by default
 
 - iOS and iPadOS use Apple `SpeechAnalyzer` and `DictationTranscriber` on-device by default
-- A personal dictionary and contextual hotwords lift recognition of names, terminology, and phrases you use often
+- The personal dictionary learns recurring names from dictation and keyboard selections. Turn on “Use personal hotwords” for Apple on-device recognition to supply up to 30 terms per dictation starting with the next one
 - Voice-edit the last text inserted by OSGKeyboard
 - Optional AI polish: nine built-in styles, custom styles, Light / Heavy playful intensity, and optional mood emoji
+- For regular dictation, local checks compare the polished text with the transcript. If a quantity, date, negation, or level of commitment changes, the keyboard uses a lightly cleaned transcript
 - Optional post-polish translation that re-targets the polished result into your chosen language
 
 ### Agentic clipboard skills: copy it, and it acts for you
@@ -53,14 +54,16 @@ OSGKeyboard is an AI voice keyboard for iPhone, iPad, and Mac: say it and it's t
 - Clipboard history is off by default; when enabled, it keeps up to 15 plain-text items in the device-local App Group
 - After a copy, on-device semantic analysis understands where the text should go and recommends up to five relevant actions from the complete skill catalog
 - Built-in Reply, Summarize, Translate, Tasks, Events, Notes, and navigation through Apple Maps, Amap, or Baidu Maps
+- Choose a clipboard target language in the Translate skill independently of voice translation. Text in your device language goes to that target. Other languages translate into your device language
 - Extract Tasks and Extract Events now write through native EventKit, with no companion Shortcut to install; Calendar uses write-only access so existing events are never read
 - Create custom skills with a name, SF Symbol, prompt, and optional iCloud Shortcut
 - Install any number of skills; manage and reorder them in the Skills tab while the keyboard dynamically shows relevant actions for the current clipboard text
 
 ### Chinese and English typing: the fallback when speaking is not convenient
 
-- **Chinese**: full pinyin, Ziranma, Xiaohe, Microsoft, and Sogou double pinyin — with fuzzy pairs, abbreviation ranking, candidate paging, number selection, swipe selection, and mixed Chinese-English input
+- **Chinese**: full Pinyin and three double Pinyin layouts (Xiaohe, Microsoft, Sogou) — with fuzzy pairs, abbreviation ranking, candidate paging, number selection, swipe selection, and mixed Chinese-English input
 - **English**: three-slot QuickType, a ~40k-word offline lexicon, prefix completion, autocorrect, next-word prediction, candidate undo, and sentence capitalization
+- [In development](./docs/predictive-key-hit-testing.md) — predictive touch targets adjust the boundaries between nearby keys as you type, keeping the visible keys in place
 - Touch behavior: proximity correction, overlapping presses, hold-to-delete, double-space period, and system Return semantics
 - One personal dictionary participates in Chinese candidates, English suggestions, speech biasing, and polish protection
 

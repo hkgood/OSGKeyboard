@@ -11,7 +11,7 @@ OSGKeyboard 是面向 iPhone、iPad 与 Mac 的 AI 语音键盘：开口即文�
 ![Platform](https://img.shields.io/badge/iOS%20%2F%20iPadOS-26%2B-0078D4?logo=apple)
 ![Platform](https://img.shields.io/badge/macOS-15%2B-555?logo=apple)
 ![Swift](https://img.shields.io/badge/Swift-6.0-FA7343?logo=swift)
-![Version](https://img.shields.io/badge/version-2.1.6-3aa05a)
+![Version](https://img.shields.io/badge/version-2.2.0-3aa05a)
 ![License](https://img.shields.io/badge/license-Source%20Available-blue)
 
 [官网](https://osg.osglab.com/) · [TestFlight 公测](https://testflight.apple.com/join/c2Bz4qK9) · [English](./README.en.md) · [隐私政策](https://osg.osglab.com/privacy/) · [更新记录](./CHANGELOG.md)
@@ -28,7 +28,7 @@ OSGKeyboard 是面向 iPhone、iPad 与 Mac 的 AI 语音键盘：开口即文�
 
 > 公开下载的 Mac DMG 是已签名并公证的历史版本 1.1。仓库中的 macOS target 随整体源码演进到 2.2；最新源码能力请用 Xcode 26 构建。
 >
-> 当前仓库版本以 [`project.yml`](./project.yml) 为准（`2.1.6` · build 133）。CHANGELOG 中 `2.1.6` 及更新的条目已经包含在本 README 的能力描述中。
+> [当前源码](./project.yml)为 **2.2.0（build 136）**。查看[各版本更新说明](https://download.osglab.com/osgkeyboardversion.html?lang=zh)，或在 [CHANGELOG](./CHANGELOG.md) 中查看尚未发布的改动。
 
 ## 一把键盘，四种输入方式
 
@@ -43,9 +43,10 @@ OSGKeyboard 是面向 iPhone、iPad 与 Mac 的 AI 语音键盘：开口即文�
 ### 语音输入：端侧优先
 
 - iOS / iPadOS 默认使用 Apple `SpeechAnalyzer` + `DictationTranscriber` 在设备端识别
-- 个人词典与上下文热词帮助提升名字、术语与常用表达的识别准确率
+- 个人词典会从听写和键盘选词中学习常用专名。使用 Apple 本地识别时，可开启「使用个人热词」，从下次听写起每次最多提示 30 个词条
 - 可用语音修改最近一次由 OSGKeyboard 插入的文本
 - 可选 AI 润色：9 种内置风格、自定义风格、轻松 / 加重两档趣味强度与可选情绪 emoji
+- 普通听写会在本机核对润色结果。若检测到数量、日期、否定或承诺程度变化，键盘会插入仅做轻量整理的原文
 - 可选「润色后翻译」：在润色基础上再翻成目标语言
 
 ### Agentic 剪贴板技能：复制之后，它替你做
@@ -53,14 +54,16 @@ OSGKeyboard 是面向 iPhone、iPad 与 Mac 的 AI 语音键盘：开口即文�
 - 剪贴板历史默认关闭，开启后最多保存 15 条纯文本，仅存于本机 App Group
 - 复制后由本地语义分析理解内容该去哪，从完整技能目录中推荐最多 5 个相关操作
 - 内置回复、总结、翻译、待办、日程、备忘录、地图导航（高德 / 百度 / Apple 地图）
+- 在「翻译」技能中单独设置剪贴板翻译的目标语言。复制外语时译成设备语言，复制设备语言时译成目标语言
 - 提取待办与日程改用原生 EventKit 写入，无需安装配套捷径；日历只申请「仅写入」权限
 - 可创建自定义技能：名称、SF Symbol、提示词与可选 iCloud 快捷指令
 - 技能安装数量不限；技能页可安装、卸载、排序，键盘按当前剪贴板内容动态展示相关技能
 
 ### 中英打字：不方便说话时的兜底
 
-- **中文**：全拼、微软、搜狗双拼；模糊音、简拼排序、展开候选、数字选词、滑动选词、中英混输
+- **中文**：全拼，以及小鹤、微软、搜狗三种双拼；模糊音、简拼排序、展开候选、数字选词、滑动选词、中英混输
 - **英文**：三格 QuickType、约 4 万词离线词表、补全、纠错、下一词建议、撤销自动纠错、句首自动大写
+- [开发中：动态按键热区](./docs/predictive-key-hit-testing.md)根据已输入的字母微调相邻按键的触控边界，键帽位置不变
 - 输入体验：邻键纠错、叠指连打、长按连删、双空格句号、系统 Return 语义
 - 一个个性词库同时参与中文候选、英文建议、语音偏置与润色保护
 
