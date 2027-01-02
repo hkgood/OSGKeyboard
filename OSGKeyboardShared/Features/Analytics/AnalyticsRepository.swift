@@ -60,6 +60,7 @@ struct AnalyticsEventDimensions: Sendable {
     var executionMode: AnalyticsExecutionMode?
     var failureCategory: AnalyticsFailureCategory?
     var durationBucket: AnalyticsDurationBucket?
+    var dictationTiming: DictationTiming?
 
     static let none = Self()
 }
@@ -98,6 +99,10 @@ public actor AnalyticsRepository {
     private let uuidGenerator: any AnalyticsUUIDGenerating
     private var database: SQLiteDatabase?
     private var isDatabaseAccessSuspended = false
+    // Most keyboard acknowledgements arrive while the host is in the background.
+    // Preserve a bounded, process-only sample without reopening the SQLite WAL.
+    private var suspendedInstallation: UUID?
+    private var deferredTimings: [AnalyticsEvent] = []
 
     public init(
         configuration: AnalyticsRepositoryConfiguration = .appGroupDefault(),
@@ -112,12 +117,32 @@ public actor AnalyticsRepository {
     /// Re-enables process-local access before foreground or BGTask work.
     public func resumeDatabaseAccess() {
         isDatabaseAccessSuspended = false
+        defer {
+            suspendedInstallation = nil
+            deferredTimings.removeAll()
+        }
+        guard !deferredTimings.isEmpty, let installation = suspendedInstallation,
+              let database = openDatabaseIfNeeded() else { return }
+        absorbDatabaseErrors {
+            try database.immediateTransaction {
+                guard try isEnabled(database), try ensureInstallation(database) == installation else { return }
+                for event in deferredTimings {
+                    try insert(event, installationID: installation, database: database)
+                }
+                try enforceStoragePolicy(database)
+            }
+        }
     }
 
     /// Runs after earlier actor operations, then closes the process-local
     /// connection. Later fire-and-forget records become best-effort no-ops
     /// until an explicitly authorized execution window resumes access.
     public func suspendDatabaseAccess() {
+        guard !isDatabaseAccessSuspended else { return }
+        if let database, (try? isEnabled(database)) == true,
+           let identifier = try? metadata(for: MetadataKey.installationID, database: database) {
+            suspendedInstallation = UUID(uuidString: identifier)
+        }
         isDatabaseAccessSuspended = true
         database = nil
     }
@@ -281,6 +306,10 @@ public actor AnalyticsRepository {
     }
 
     public func setEnabled(_ enabled: Bool) {
+        if !enabled {
+            suspendedInstallation = nil
+            deferredTimings.removeAll()
+        }
         guard let database = openDatabaseIfNeeded() else { return }
         absorbDatabaseErrors {
             try database.immediateTransaction {
@@ -344,6 +373,8 @@ public actor AnalyticsRepository {
     /// Account deletion creates a fresh anonymous analytics identity and removes
     /// queued events while preserving the once-per-install FIRST_OPEN marker.
     public func handleAccountDeletion() {
+        suspendedInstallation = nil
+        deferredTimings.removeAll()
         guard let database = openDatabaseIfNeeded() else { return }
         absorbDatabaseErrors {
             try database.immediateTransaction {
@@ -367,27 +398,37 @@ public actor AnalyticsRepository {
         surfaceOverride: AnalyticsSurface? = nil,
         dimensions: AnalyticsEventDimensions = .none
     ) {
+        func makeEvent() throws -> AnalyticsEvent {
+            try AnalyticsEvent(
+                clientEventId: uuidGenerator.makeUUID(),
+                eventType: eventType,
+                occurredAt: clock.now(),
+                surface: surfaceOverride ?? context.surface,
+                appVersion: context.environment.appVersion,
+                osVersion: context.environment.osVersion,
+                acquisitionChannel: dimensions.acquisitionChannel,
+                feature: dimensions.feature,
+                executionMode: dimensions.executionMode,
+                failureCategory: dimensions.failureCategory,
+                durationBucket: dimensions.durationBucket,
+                dictationTiming: dimensions.dictationTiming
+            )
+        }
+        if isDatabaseAccessSuspended {
+            guard suspendedInstallation != nil, eventType == .dictationTiming,
+                  let event = try? makeEvent() else { return }
+            if deferredTimings.count >= 64 { deferredTimings.removeFirst() }
+            deferredTimings.append(event)
+            return
+        }
         guard let database = openDatabaseIfNeeded() else { return }
         absorbDatabaseErrors {
             try database.immediateTransaction {
                 _ = try ensureEnabled(database)
                 guard try isEnabled(database) else { return }
                 let installationID = try ensureInstallation(database)
-                let event = try AnalyticsEvent(
-                    clientEventId: uuidGenerator.makeUUID(),
-                    eventType: eventType,
-                    occurredAt: clock.now(),
-                    surface: surfaceOverride ?? context.surface,
-                    appVersion: context.environment.appVersion,
-                    osVersion: context.environment.osVersion,
-                    acquisitionChannel: dimensions.acquisitionChannel,
-                    feature: dimensions.feature,
-                    executionMode: dimensions.executionMode,
-                    failureCategory: dimensions.failureCategory,
-                    durationBucket: dimensions.durationBucket
-                )
                 try insert(
-                    event,
+                    makeEvent(),
                     installationID: installationID,
                     database: database
                 )
@@ -995,7 +1036,7 @@ public actor AnalyticsRepository {
              .referralShared,
              .inviteOpened:
             return 1
-        case .sessionStarted, .keyboardActivated:
+        case .sessionStarted, .keyboardActivated, .dictationTiming:
             return 0
         }
     }

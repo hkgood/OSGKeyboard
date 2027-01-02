@@ -266,6 +266,8 @@
 "settings.languageModels.title" = "Language & models";
 "settings.localModels.title" = "On-device models";
 "settings.localModels.speechRole" = "Speech";
+"settings.localModels.personalHotwords.title" = "Use personal hotwords";
+"settings.localModels.personalHotwords.subtitle" = "Starting with your next dictation, Apple’s on-device recognizer will use up to 30 terms from your personal dictionary as hints.";
 "settings.localModels.polishRole" = "Polish";
 "settings.localModels.builtIn" = "Built-in";
 "settings.localModels.speechEngine" = "Apple iOS Speech";

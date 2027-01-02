@@ -1739,6 +1739,12 @@ final class FlowSessionManager: ObservableObject {
             return
         }
         FlowSessionBridge.clearResult()
+        // Only the host opens the analytics database. The keyboard timestamps
+        // insertion so a delayed host poll never inflates delivery latency.
+        if let marks = result.processingMarks, let delivery = ack.deliveryMarks,
+           let timing = marks.timing(for: delivery) {
+            analyticsClient.recordDictationTiming(timing, executionMode: marks.mode)
+        }
         // Ack clears the terminal result; republish ready immediately so the
         // keyboard does not linger on awaitingDelivery / starting between the
         // 500 ms poll and the next heartbeat. If processing is still true for
@@ -3090,9 +3096,8 @@ final class FlowSessionManager: ObservableObject {
         let hasBatchFallbackBudget = processingDeadlineAt.map {
             Date().timeIntervalSince1970 + FlowSessionKeys.batchASRFallbackTimeout < $0
         } ?? true
-        if wantsBatchFallback,
-           hasBatchFallbackBudget,
-           !utterancePCMSamples.isEmpty {
+        let ranBatch = wantsBatchFallback && hasBatchFallbackBudget && !utterancePCMSamples.isEmpty
+        if ranBatch {
             text = await runBatchASRFallback(currentText: text)
         }
         let rawTextForPolish = text == lastFinal && !lastFinalWithPauseMarks.isEmpty
@@ -3146,11 +3151,19 @@ final class FlowSessionManager: ObservableObject {
         text = postASR.text
         let textForPolish = postASR.textForPolish
 
+        let ordinaryDictation = utteranceMode == .dictation && managedRequestPurpose != .oobe
+            && !pipelineStore.isTranslationEffective
+        let marks = ordinaryDictation ? DictationProcessingMarks(
+            mode: asrEngineMode == "local" ? .local : (store.credentialSource == .managed ? .managed : .byok),
+            batchFallback: ranBatch,
+            polishPath: pipelineStore.credentialSource == .managed ? .managed : .byok
+        ) : nil
         storeRawCandidate(
             text,
             sessionId: finalizeSessionId,
             utteranceId: finalizeUtteranceId,
-            commandSeq: finalizeCommandSeq
+            commandSeq: finalizeCommandSeq,
+            processingMarks: marks
         )
         let recordingDuration = consumeRecordingDuration()
         if utteranceMode == .editLastInput {
@@ -3364,6 +3377,9 @@ final class FlowSessionManager: ObservableObject {
                 polished = outcome.text
             }
             delivered = polished
+            let finished = marks?.finished(
+                path: outcome.skippedLLM ? .skipped : nil, usedRaw: outcome.qualityDegraded
+            )
             FlowTrace.transcript(
                 "polish.output",
                 polished,
@@ -3403,7 +3419,8 @@ final class FlowSessionManager: ObservableObject {
                     : historyEntry?.id,
                 historyEntryRevision: isEditLastInput
                     ? sourceHistoryEntryRevision
-                    : historyEntry?.revision
+                    : historyEntry?.revision,
+                processingMarks: finished
             )
             FlowDiagnostics.log(
                 "polish done in \(String(format: "%.1f", Date().timeIntervalSince(polishStarted)))s " +
@@ -3456,6 +3473,10 @@ final class FlowSessionManager: ObservableObject {
                     "reason=polishFailed rawLen=\(text.count)"
                 )
                 delivered = fallback.text
+                let finished = marks?.finished(
+                    path: error as? PolishingService.PolishError == .missingAPIKey ? .off : nil,
+                    usedRaw: true
+                )
                 guard claimTerminal(utteranceId: finalizeUtteranceId) else { return }
                 let historyEntry = SpeechHistoryStore.shared.recordUtterance(
                     text: delivered,
@@ -3476,7 +3497,8 @@ final class FlowSessionManager: ObservableObject {
                     utteranceId: finalizeUtteranceId,
                     commandSeq: finalizeCommandSeq,
                     historyEntryID: historyEntry?.id,
-                    historyEntryRevision: historyEntry?.revision
+                    historyEntryRevision: historyEntry?.revision,
+                    processingMarks: finished
                 )
             }
         }
@@ -3577,7 +3599,8 @@ final class FlowSessionManager: ObservableObject {
         commandSeq: Int64,
         historyEntryID: UUID? = nil,
         historyEntryRevision: Int64? = nil,
-        aiConversationID: UUID? = nil
+        aiConversationID: UUID? = nil,
+        processingMarks: DictationProcessingMarks? = nil
     ) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
@@ -3621,7 +3644,8 @@ final class FlowSessionManager: ObservableObject {
                 utteranceMode: currentUtteranceMode,
                 historyEntryID: historyEntryID,
                 historyEntryRevision: historyEntryRevision,
-                aiConversationID: aiConversationID
+                aiConversationID: aiConversationID,
+                processingMarks: processingMarks
             )
         )
     }
@@ -3630,7 +3654,8 @@ final class FlowSessionManager: ObservableObject {
         _ text: String,
         sessionId: UUID?,
         utteranceId: UUID?,
-        commandSeq: Int64
+        commandSeq: Int64,
+        processingMarks: DictationProcessingMarks?
     ) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, let sessionId, let utteranceId else { return }
@@ -3646,7 +3671,8 @@ final class FlowSessionManager: ObservableObject {
                 revision: Self.resultRevision(),
                 fieldFingerprint: Self.fieldFingerprint(pendingFieldContext),
                 utteranceMode: currentUtteranceMode,
-                aiConversationID: pendingAIConversationID
+                aiConversationID: pendingAIConversationID,
+                processingMarks: processingMarks
             )
         )
     }

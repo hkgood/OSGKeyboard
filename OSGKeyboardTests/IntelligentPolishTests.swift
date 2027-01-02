@@ -48,8 +48,9 @@ final class IntelligentPolishTests: XCTestCase {
             store: store,
             client: ThrowingLLMClient()
         )
-        let result = try await service.polish("好", context: PolishContext())
-        XCTAssertEqual(result, "好")
+        let result = try await service.polishWithOutcome("好", context: PolishContext())
+        XCTAssertEqual(result.text, "好")
+        XCTAssertTrue(result.skippedLLM)
     }
 
     func testPolishServiceShortStructuredTextStillInvokesLLM() async throws {
@@ -497,6 +498,19 @@ final class IntelligentPolishTests: XCTestCase {
         XCTAssertNil(outcome.polishStyleID)
         XCTAssertNil(outcome.polishStylePrompt)
         XCTAssertEqual(client.temperatures.compactMap { $0 }, [0.1])
+    }
+
+    func testChangedFactsUseMinimalFallbackWithoutRetry() async throws {
+        let client = ValidationFailureLLMClient()
+        let service = PolishingService(store: store, client: client)
+        let outcome = try await service.polishWithOutcome(
+            "um please keep the budget at $1250",
+            context: PolishContext(appContext: .code)
+        )
+        XCTAssertEqual(outcome.text, "please keep the budget at $1250")
+        XCTAssertTrue(outcome.qualityDegraded)
+        XCTAssertNil(outcome.polishStyleID)
+        XCTAssertEqual(client.temperatures.count, 1)
     }
 
     func testSuccessfulPolishReturnsExactStyleSnapshotForHistory() async throws {

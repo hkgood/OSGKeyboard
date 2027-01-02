@@ -36,6 +36,7 @@ public actor PolishingService {
     public struct PolishOutcome: Sendable, Equatable {
         public let text: String
         public let qualityDegraded: Bool
+        public let skippedLLM: Bool
         /// Exact personality snapshot used by a normal polish request.
         /// Translation and caller-supplied system prompts leave these nil.
         public let polishStyleID: String?
@@ -44,11 +45,13 @@ public actor PolishingService {
         public init(
             text: String,
             qualityDegraded: Bool = false,
+            skippedLLM: Bool = false,
             polishStyleID: String? = nil,
             polishStylePrompt: String? = nil
         ) {
             self.text = text
             self.qualityDegraded = qualityDegraded
+            self.skippedLLM = skippedLLM
             self.polishStyleID = polishStyleID
             self.polishStylePrompt = polishStylePrompt
         }
@@ -214,7 +217,7 @@ public actor PolishingService {
                 "style=\(activeStyle.id) intensity=\(store.polishIntensity.rawValue) "
                     + "inputLen=\(trimmed.count)"
             )
-            return PolishOutcome(text: TranscriptPostProcessor.localClean(trimmed))
+            return PolishOutcome(text: TranscriptPostProcessor.localClean(trimmed), skippedLLM: true)
         }
 
         if injectedClient == nil,

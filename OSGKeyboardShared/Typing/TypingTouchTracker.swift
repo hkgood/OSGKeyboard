@@ -30,6 +30,7 @@ public final class TypingTouchTracker {
         var committed: Bool
         var ownsShift: Bool
         var ownsDeleteRepeat: Bool
+        var zone: PredictiveHitZone?
         let order: UInt64
     }
 
@@ -45,6 +46,23 @@ public final class TypingTouchTracker {
                 return finger.key?.id
             }
         )
+    }
+
+    // Freeze the prediction, including a neutral one, until this finger lifts.
+    public func began(
+        id: ObjectIdentifier, at point: CGPoint, layout: TypingKeyLayout, zone: PredictiveHitZone?
+    ) -> TypingTouchEffects {
+        let effects = began(id: id, key: layout.hit(rawTouch: point, zone: zone))
+        fingers[id]?.zone = zone
+        return effects
+    }
+
+    public func moved(id: ObjectIdentifier, at point: CGPoint, layout: TypingKeyLayout) -> TypingTouchEffects {
+        moved(id: id, key: layout.hit(rawTouch: point, zone: fingers[id]?.zone))
+    }
+
+    public func ended(id: ObjectIdentifier, at point: CGPoint, layout: TypingKeyLayout) -> TypingTouchEffects {
+        ended(id: id, key: layout.hit(rawTouch: point, zone: fingers[id]?.zone))
     }
 
     public func began(id: ObjectIdentifier, key: TypingKeyHitTarget?) -> TypingTouchEffects {

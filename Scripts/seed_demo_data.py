@@ -21,21 +21,13 @@ from pathlib import Path
 
 BUNDLE_IOS = "com.osgkeyboard.ios"
 SEED_URL = "osgkeyboard://seed-demo"
-MAC_APP = Path(
-    "/Users/rocky/Library/Developer/Xcode/DerivedData/OSGKeyboard-dgaosbtwferhcpclfyzxmfuwaikn"
-    "/Build/Products/Debug/OSGKeyboard.app"
-)
-# Fallback if DerivedData folder hash changes.
+ROOT = Path(__file__).resolve().parents[1]
+MAC_APP = ROOT / "build/mac/Build/Products/Debug/OSGKeyboard.app"
 if not MAC_APP.exists():
-    alt = Path("/Users/rocky/Documents/OSGKeyboard/build/mac/Build/Products/Debug/OSGKeyboard.app")
-    if alt.exists():
-        MAC_APP = alt
-    else:
-        found = sorted(Path.home().glob(
-            "Library/Developer/Xcode/DerivedData/OSGKeyboard-*/Build/Products/Debug/OSGKeyboard.app"
-        ))
-        if found:
-            MAC_APP = found[-1]
+    candidates = Path.home().glob(
+        "Library/Developer/Xcode/DerivedData/OSGKeyboard-*/Build/Products/Debug/OSGKeyboard.app"
+    )
+    MAC_APP = max(candidates, key=lambda app: app.stat().st_mtime, default=MAC_APP)
 
 
 def run(cmd: list[str], check: bool = True) -> subprocess.CompletedProcess[str]:

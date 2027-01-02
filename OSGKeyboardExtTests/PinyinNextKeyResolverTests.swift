@@ -70,7 +70,7 @@ final class PinyinNextKeyResolverTests: XCTestCase {
         XCTAssertNil(keys)
     }
 
-    func testDoublePinyinDisablesBias() {
+    func testDoublePinyinSkipsFullSpellingRules() {
         let keys = PinyinNextKeyResolver.validNextKeys(
             rawInput: "nihk",
             schema: .microsoftDoublePinyin,

@@ -2,7 +2,7 @@
 // OSGKeyboard · Shared
 //
 // Phase 4: legal next letters during full-pinyin composition.
-// Double-pinyin schemas return nil (no bias) until a dedicated FSM exists.
+// Double-pinyin schemas use the separate pair tables in NextLetterScores.
 
 import CoreGraphics
 import Foundation
@@ -24,11 +24,11 @@ public enum PinyinNextKeyResolver {
         page: TypingKeyPage
     ) -> Set<Character>? {
         guard language == .chinese, page == .letters else { return nil }
-        // Phase 4a: full pinyin only. Double-pinyin stays neutral.
+        // Full spelling legality is not applicable to encoded pairs.
         guard schema == .fullPinyin else { return nil }
 
         let normalized = normalize(rawInput)
-        guard !normalized.isEmpty else { return nil }
+        guard let last = normalized.last, last.isLetter else { return nil }
 
         let segment = lastSpellingSegment(normalized)
         var result = Set<Character>()

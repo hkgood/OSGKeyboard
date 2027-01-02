@@ -90,6 +90,7 @@ final class KeyboardFlowCoordinator {
     /// `adoptHostBusyStateIfNeeded` from re-entering `.processing` after a
     /// stale App Group snapshot still says `reason=processing`.
     private var lastConsumedUtteranceId: UUID?
+    private var timingStop: (id: UUID, instant: UInt64)?
     /// Utterance we just asked the host to stop. Until the host publishes
     /// processing/final state, stale App Group snapshots can still say
     /// `reason=recording`; do not re-adopt that utterance as locally active.
@@ -1107,6 +1108,7 @@ final class KeyboardFlowCoordinator {
         stopUtteranceCountdown()
         ExtensionScreenWakeLock.release()
         lastStoppedUtteranceId = currentUtteranceId
+        timingStop = currentUtteranceId.map { ($0, DispatchTime.now().uptimeNanoseconds) }
         writeCommand(.stopRecording)
         debug("pressEnded wrote stop command")
         state.phase = .processing
@@ -1375,7 +1377,8 @@ final class KeyboardFlowCoordinator {
                         utteranceId: result.utteranceId,
                         commandSeq: result.commandSeq,
                         hostGeneration: result.hostGeneration,
-                        revision: result.revision
+                        revision: result.revision,
+                        deliveryMarks: takeDeliveryMarks(for: result, usedRaw: false)
                     )
                 )
                 FlowSessionBridge.setPendingKeyboardUtteranceId(nil)
@@ -1800,6 +1803,12 @@ final class KeyboardFlowCoordinator {
         FlowSessionBridge.clearStartTransaction()
     }
 
+    private func takeDeliveryMarks(for result: FlowResult, usedRaw: Bool) -> DictationDeliveryMarks? {
+        guard let stop = timingStop, stop.id == result.utteranceId else { return nil }
+        timingStop = nil
+        return DictationDeliveryMarks(stopped: stop.instant, usedRaw: usedRaw)
+    }
+
     @discardableResult
     private func deliverRawFallbackIfAvailable(reason: String) -> Bool {
         FlowSessionBridge.reloadFromDisk()
@@ -1822,7 +1831,8 @@ final class KeyboardFlowCoordinator {
                 utteranceId: result.utteranceId,
                 commandSeq: result.commandSeq,
                 hostGeneration: result.hostGeneration,
-                revision: result.revision
+                revision: result.revision,
+                deliveryMarks: takeDeliveryMarks(for: result, usedRaw: true)
             )
         )
         FlowSessionBridge.setPendingKeyboardUtteranceId(nil)

@@ -266,6 +266,8 @@
 "settings.languageModels.title" = "语言与模型";
 "settings.localModels.title" = "本地模型";
 "settings.localModels.speechRole" = "语音识别";
+"settings.localModels.personalHotwords.title" = "使用个人热词";
+"settings.localModels.personalHotwords.subtitle" = "从下次听写开始，Apple 本地识别会使用个人词典中的最多 30 个词条作为提示。";
 "settings.localModels.polishRole" = "润色";
 "settings.localModels.builtIn" = "内置";
 "settings.localModels.speechEngine" = "Apple iOS Speech";

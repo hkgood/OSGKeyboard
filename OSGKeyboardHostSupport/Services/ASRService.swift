@@ -112,13 +112,18 @@ public enum ASREvent: Sendable, Equatable {
 // MARK: - Factory
 
 public enum ASRServiceFactory {
+    public static let applePersonalHotwordsKey = "asr.apple.personalHotwords.enabled"
+
     /// Returns on-device SpeechAnalyzer for `local`, or the user's cloud
     /// ASR provider when `engineMode == "cloud"`.
     public static func make(store: any ConfigurationStore = AppGroupStore()) -> ASRService {
         if store.engineMode == "cloud" {
             return CloudASRService(store: store)
         }
-        return SpeechAnalyzerASR()
+        return SpeechAnalyzerASR {
+            guard UserDefaults.standard.bool(forKey: applePersonalHotwordsKey) else { return [] }
+            return store.personalDictionary.applePersonalHotwords()
+        }
     }
 }
 
@@ -175,9 +180,17 @@ final class SpeechAnalyzerASR: ASRService, @unchecked Sendable {
     /// Reused across pipelined chunks within one utterance (assets + format).
     private var chunkPreparedLocaleID: String?
     private var chunkAnalyzerFormat: AVAudioFormat?
+    private let loadHotwords: @Sendable () -> [String]
+    private let utteranceHotwords = OSAllocatedUnfairLock(initialState: [String]())
+
+    init(loadHotwords: @escaping @Sendable () -> [String] = { [] }) {
+        self.loadHotwords = loadHotwords
+    }
 
     func resetForNewUtterance() {
         // Keep chunk format / asset cache warm across utterances in one Flow session.
+        let snapshot = loadHotwords()
+        utteranceHotwords.withLock { $0 = snapshot }
     }
 
     func invalidateChunkPreparationCache() {
@@ -248,6 +261,15 @@ final class SpeechAnalyzerASR: ASRService, @unchecked Sendable {
     }
 
     func transcribeChunk(samples: [Float], locale: Locale) async -> ASRChunkResult {
+        await transcribeChunk(samples: samples, locale: locale, contextualPhrases: nil)
+    }
+
+    // Explicit replay trials must fail visibly rather than silently measuring the baseline.
+    func transcribeChunk(
+        samples: [Float],
+        locale: Locale,
+        contextualPhrases: [String]?
+    ) async -> ASRChunkResult {
         guard !samples.isEmpty else { return .success("") }
         if Task.isCancelled { return .cancelled }
 
@@ -258,7 +280,9 @@ final class SpeechAnalyzerASR: ASRService, @unchecked Sendable {
             "locale=\(locale.identifier(.bcp47))"
         )
         do {
-            let text = try await transcribeSamples(samples, locale: locale, reuseChunkPrep: true)
+            let text = try await withUtteranceHotwords(override: contextualPhrases) {
+                try await self.transcribeSamples(samples, locale: locale, contextualPhrases: $0)
+            }
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             Self.debug(
                 "chunk success textLen=\(trimmed.count) elapsed=\(Self.elapsed(startedAt))s " +
@@ -286,11 +310,34 @@ final class SpeechAnalyzerASR: ASRService, @unchecked Sendable {
         }
     }
 
+    struct HintPreparationError: Error {
+        let underlying: any Error
+    }
+
+    func withUtteranceHotwords(
+        override explicitPhrases: [String]? = nil,
+        recognize: ([String]) async throws -> String
+    ) async throws -> String {
+        // Flow uses this same snapshot for each chunk and its whole-utterance batch retry.
+        let phrases = explicitPhrases ?? utteranceHotwords.withLock { $0 }
+        do {
+            return try await recognize(phrases)
+        } catch let error as HintPreparationError {
+            try Task.checkCancellation()
+            guard explicitPhrases == nil, !phrases.isEmpty, !(error.underlying is CancellationError) else {
+                throw error.underlying
+            }
+            // Never reuse an analyzer that may have partially accepted the context.
+            FlowTrace.warn("asr.local.hints.rejected", "count=\(phrases.count)")
+            return try await recognize([])
+        }
+    }
+
     /// Analyze a single PCM buffer without the streaming `transcribe` wrapper.
     private func transcribeSamples(
         _ samples: [Float],
         locale: Locale,
-        reuseChunkPrep: Bool
+        contextualPhrases: [String]
     ) async throws -> String {
         guard let resolvedLocale = await DictationTranscriber.supportedLocale(equivalentTo: locale) else {
             throw ASRChunkError.localeUnsupported
@@ -305,8 +352,7 @@ final class SpeechAnalyzerASR: ASRService, @unchecked Sendable {
 
         let analyzerFormat: AVAudioFormat
         let cachedPrep = lock.withLock { (chunkPreparedLocaleID, chunkAnalyzerFormat) }
-        if reuseChunkPrep,
-           cachedPrep.0 == localeID,
+        if cachedPrep.0 == localeID,
            let cached = cachedPrep.1 {
             analyzerFormat = cached
             Self.debug(
@@ -338,7 +384,17 @@ final class SpeechAnalyzerASR: ASRService, @unchecked Sendable {
         }
 
         let analyzer = SpeechAnalyzer(modules: [setup.transcriber])
-        try await analyzer.prepareToAnalyze(in: analyzerFormat)
+        do {
+            if !contextualPhrases.isEmpty {
+                let context = AnalysisContext()
+                context.contextualStrings = [.general: contextualPhrases]
+                try await analyzer.setContext(context)
+            }
+            try await analyzer.prepareToAnalyze(in: analyzerFormat)
+        } catch where !contextualPhrases.isEmpty {
+            await analyzer.cancelAndFinishNow()
+            throw HintPreparationError(underlying: error)
+        }
 
         let resultsTask = Task<String, Error> {
             var accumulator = ProgressiveDictationTranscriptAccumulator()

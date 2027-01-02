@@ -6,6 +6,85 @@ import Darwin
 import XCTest
 
 final class LibrimeIntegrationTests: XCTestCase {
+    func testAllDoublePinyinSchemasActivateTargetsBeforeAndAfterCompletePair() throws {
+        let staged = try deployedRimeEnvironment()
+        defer { try? staged.fileManager.removeItem(at: staged.root) }
+        let bridge = OSGRimeBridge(
+            sharedDataDirectory: staged.shared.path,
+            userDataDirectory: staged.user.path,
+            distributionVersion: "tests"
+        )
+        try bridge.start()
+        defer { bridge.finalizeRuntime() }
+        var rows = StandardTypingLayout().rows(for: .letters, language: .chinese, shiftActive: false)
+        rows[2][0] = ";"
+        let layout = TypingKeyLayoutBuilder.build(
+            size: CGSize(width: 414, height: 230), letterRows: rows,
+            pageSwitchLabel: "123", spaceLabel: "空格", returnLabel: "搜索",
+            keyWeight: { _, index, row in row == 2 && (index == 0 || index == 8) ? 1.35 : 1 }
+        )
+        for schema in TypingInputSchema.allCases where schema != .fullPinyin {
+            bridge.clearComposition()
+            XCTAssertTrue(bridge.selectSchema(schema.rawValue))
+            let xiaohe = schema == .xiaoheDoublePinyin
+            let vectors = [
+                ("z", xiaohe ? "d" : "l"), ("zh", "z"), ("nih", xiaohe ? "c" : "k"),
+                ("vsg", "o"), ("j", xiaohe ? "k" : ";")
+            ]
+            for (input, expected) in vectors {
+                let context = "\(schema.displayName) \(input) → \(expected)"
+                type(input, on: bridge)
+                let snapshot = bridge.snapshot(withCandidateLimit: 160)
+                if input == "zh" { XCTAssertTrue(snapshot.candidates.contains { $0.text == "脏" }, context) }
+                XCTAssertEqual(bridge.rawInput(), input, context)
+                let scores = NextLetterScores.pinyin(bridge.rawInput(), schema: schema)
+                let zone = try XCTUnwrap(PredictiveHitZone(layout: layout, scores: scores), context)
+                let strip = try XCTUnwrap(zone.strips.first { $0.key.label == expected }, context)
+                let point = CGPoint(x: strip.rect.midX, y: strip.rect.midY)
+                XCTAssertEqual(layout.hit(rawTouch: point, zone: nil), strip.donor, context)
+                XCTAssertEqual(layout.hit(rawTouch: point, zone: zone)?.label, expected, context)
+            }
+        }
+    }
+
+    func testFullPinyinRawInputDrivesPredictiveHitZones() throws {
+        let staged = try deployedRimeEnvironment()
+        defer { try? staged.fileManager.removeItem(at: staged.root) }
+        let bridge = OSGRimeBridge(
+            sharedDataDirectory: staged.shared.path,
+            userDataDirectory: staged.user.path,
+            distributionVersion: "tests"
+        )
+        try bridge.start()
+        defer { bridge.finalizeRuntime() }
+        XCTAssertTrue(bridge.selectSchema(TypingInputSchema.fullPinyin.rawValue))
+        let layout = TypingKeyLayoutBuilder.build(
+            size: CGSize(width: 414, height: 230),
+            letterRows: StandardTypingLayout().rows(for: .letters, language: .chinese, shiftActive: false),
+            pageSwitchLabel: "123", spaceLabel: "空格", returnLabel: "return",
+            keyWeight: { label, _, _ in label == "⇧" || label == "⌫" ? 1.35 : 1 }
+        )
+        var prefix = ""
+        for byte in "zhongguo".utf8 {
+            prefix.append(Character(UnicodeScalar(byte)))
+            XCTAssertTrue(bridge.processKeyCode(Int32(byte), modifiers: 0))
+            let snapshot = bridge.snapshot(withCandidateLimit: 160)
+            let raw = bridge.rawInput()
+            XCTAssertFalse(snapshot.preedit.isEmpty)
+            XCTAssertEqual(raw, prefix)
+            let scores = NextLetterScores.pinyin(raw, schema: .fullPinyin)
+            let zone = try XCTUnwrap(PredictiveHitZone(layout: layout, scores: scores), prefix)
+            XCTAssertFalse(zone.strips.isEmpty, prefix)
+            if prefix == "zhon" {
+                XCTAssertEqual(scores, ["g": 1])
+                let strip = try XCTUnwrap(zone.strips.first { $0.donor.label == "f" })
+                let point = CGPoint(x: strip.intrusion.midX, y: strip.intrusion.midY)
+                XCTAssertEqual(layout.hit(rawTouch: point, zone: nil)?.label, "f")
+                XCTAssertEqual(layout.hit(rawTouch: point, zone: zone)?.label, "g")
+            }
+        }
+    }
+
     func testFullPinyinAndBothDoublePinyinSchemasProducePhraseCandidates() throws {
         let fileManager = FileManager.default
         let root = fileManager.temporaryDirectory

@@ -38,6 +38,7 @@ public struct FlowResult: Codable, Equatable, Sendable {
     public let historyEntryRevision: Int64?
     /// Echoed for AI result validation; absent for dictation and edit.
     public let aiConversationID: UUID?
+    public let processingMarks: DictationProcessingMarks?
 
     public init(
         protocolVersion: Int = FlowCommand.currentProtocolVersion,
@@ -56,7 +57,8 @@ public struct FlowResult: Codable, Equatable, Sendable {
         utteranceMode: FlowUtteranceMode? = nil,
         historyEntryID: UUID? = nil,
         historyEntryRevision: Int64? = nil,
-        aiConversationID: UUID? = nil
+        aiConversationID: UUID? = nil,
+        processingMarks: DictationProcessingMarks? = nil
     ) {
         self.protocolVersion = protocolVersion
         self.sessionId = sessionId
@@ -75,6 +77,7 @@ public struct FlowResult: Codable, Equatable, Sendable {
         self.historyEntryID = historyEntryID
         self.historyEntryRevision = historyEntryRevision
         self.aiConversationID = aiConversationID
+        self.processingMarks = processingMarks
     }
 
     public var resolvedUtteranceMode: FlowUtteranceMode {

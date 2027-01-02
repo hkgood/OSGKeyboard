@@ -7,6 +7,24 @@
 import XCTest
 
 final class EnglishTypingTests: XCTestCase {
+    @MainActor
+    func testDynamicTargetTracksEnglishEditsAndPrivacy() {
+        let typing = makeTypingSession()
+        typing.enterTypingMode()
+        _ = typing.handleKey("t")
+        let initial = typing.nextLetterScores
+        XCTAssertGreaterThan(initial.count, 1)
+        _ = typing.handleKey("h")
+        let scores = typing.nextLetterScores
+        XCTAssertGreaterThan(scores["e", default: 0], scores["a", default: 0])
+        XCTAssertGreaterThan(scores["a", default: 0], 0)
+        _ = typing.handleKey("⌫")
+        XCTAssertEqual(typing.nextLetterScores, initial)
+        _ = typing.handleKey("h")
+        typing.suggestionsEnabled = false
+        XCTAssertTrue(typing.nextLetterScores.isEmpty)
+    }
+
     func testLexiconLoadsAndCompletesPrefix() {
         let lexicon = EnglishLexicon()
         lexicon.prepare()

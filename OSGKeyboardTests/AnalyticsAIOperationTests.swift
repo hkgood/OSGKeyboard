@@ -8,6 +8,29 @@ import Foundation
 import XCTest
 
 final class AnalyticsAIOperationTests: XCTestCase {
+    func testHostEnqueuesKeyboardTimingWithoutCountingAnotherAIRequest() async throws {
+        let repository = AnalyticsRepository(
+            configuration: AnalyticsRepositoryConfiguration(databaseURL: try analyticsTemporaryDatabaseURL()),
+            clock: AnalyticsTestWallClock(),
+            uuidGenerator: AnalyticsTestUUIDGenerator()
+        )
+        let client: any AnalyticsClient = LiveAnalyticsClient(repository: repository, context: analyticsTestContext)
+        let processing = DictationProcessingMarks(
+            mode: .local, recognized: 125_000_000, batchFallback: false, polishPath: .byok
+        )
+        let timing = try XCTUnwrap(processing.finished(at: 425_000_000).timing(
+            for: .init(stopped: 0, inserted: 450_000_000, usedRaw: false)
+        ))
+        client.recordDictationTiming(timing, executionMode: processing.mode)
+        _ = await analyticsWaitForPendingEventCount(1, repository: repository)
+        let events = try await analyticsDecodePendingEvents(repository: repository)
+        XCTAssertEqual(events.map(\.eventType), [.dictationTiming])
+        XCTAssertEqual(events.first?.surface, .keyboard)
+        XCTAssertEqual(events.first?.executionMode, .local)
+        XCTAssertEqual(events.first?.dictationTiming, timing)
+        XCTAssertNil(events.first?.feature)
+    }
+
     func testStartedIsPersistedBeforeTerminalWithDurationBucket() async throws {
         let monotonicClock = AnalyticsTestMonotonicClock(1_000)
         let repository = AnalyticsRepository(

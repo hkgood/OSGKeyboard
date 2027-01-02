@@ -568,6 +568,34 @@ final class AnalyticsRepositoryTests: XCTestCase {
         XCTAssertTrue(quarantinedColumns.contains("installation_id"))
     }
 
+    func testSuspendedDictationTimingsAreBoundedAndRespectOptOut() async throws {
+        let repository = AnalyticsRepository(
+            configuration: AnalyticsRepositoryConfiguration(databaseURL: try analyticsTemporaryDatabaseURL()),
+            clock: AnalyticsTestWallClock(),
+            uuidGenerator: AnalyticsTestUUIDGenerator()
+        )
+        _ = await repository.installationIdentifierIfEnabled()
+        let timing = DictationProcessingMarks(
+            mode: .managed, recognized: 1, batchFallback: true, polishPath: .managed
+        ).finished(at: 2).timing(for: .init(stopped: 0, inserted: 3, usedRaw: false))
+        for enabled in [true, false] {
+            await repository.setEnabled(enabled)
+            await repository.suspendDatabaseAccess()
+            for _ in 0..<66 {
+                await repository.record(
+                    eventType: .dictationTiming, context: analyticsTestContext, surfaceOverride: .keyboard,
+                    dimensions: .init(executionMode: .managed, dictationTiming: timing)
+                )
+            }
+            let suspended = await repository.debugSnapshot()
+            XCTAssertFalse(suspended.isAvailable)
+            await repository.resumeDatabaseAccess()
+            await repository.resumeDatabaseAccess()
+            let resumed = await repository.debugSnapshot()
+            XCTAssertEqual(resumed.pendingEvents.count, enabled ? 64 : 0)
+        }
+    }
+
     func testSuspendedDatabaseDropsRecordsUntilExplicitResume() async throws {
         let repository = AnalyticsRepository(
             configuration: AnalyticsRepositoryConfiguration(

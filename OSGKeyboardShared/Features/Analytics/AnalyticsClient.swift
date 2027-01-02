@@ -9,6 +9,7 @@ import Foundation
 public protocol AnalyticsClient: Sendable {
     func recordSessionActivity()
     func recordKeyboardActivated()
+    func recordDictationTiming(_ timing: DictationTiming, executionMode: AnalyticsExecutionMode)
     func recordPurchaseViewed()
     func recordPurchaseStarted()
     func recordPurchaseCancelled()
@@ -24,6 +25,8 @@ public protocol AnalyticsClient: Sendable {
 }
 
 public extension AnalyticsClient {
+    func recordDictationTiming(_ timing: DictationTiming, executionMode: AnalyticsExecutionMode) {}
+
     func recordInviteOpened(
         acquisitionChannel: AnalyticsAcquisitionChannel = .referral
     ) {
@@ -67,6 +70,14 @@ public final class LiveAnalyticsClient: AnalyticsClient, Sendable {
 
     public func recordKeyboardActivated() {
         enqueue(eventType: .keyboardActivated)
+    }
+
+    public func recordDictationTiming(_ timing: DictationTiming, executionMode: AnalyticsExecutionMode) {
+        enqueue(
+            eventType: .dictationTiming,
+            surfaceOverride: .keyboard,
+            dimensions: AnalyticsEventDimensions(executionMode: executionMode, dictationTiming: timing)
+        )
     }
 
     public func recordPurchaseViewed() {

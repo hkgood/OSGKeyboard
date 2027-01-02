@@ -68,6 +68,8 @@
         "OSGKeyboardTests/PersonalDictionaryCloudSyncTests",
         "OSGKeyboardTests/PersonalDictionaryEntryServiceTests",
         "OSGKeyboardTests/PersonalDictionaryMergeTests",
+        "OSGKeyboardTests/HotwordLearningTests",
+        "OSGKeyboardTests/ApplePersonalHotwordTests",
         "OSGKeyboardTests/SpeechHistoryCloudSyncTests",
         "OSGKeyboardTests/SpeechHistoryDayDeletionTests",
         "OSGKeyboardTests/UsageStatisticsCloudSyncTests",
@@ -84,6 +86,7 @@
         "OSGKeyboardTests/PolishStylePackTests",
         "OSGKeyboardTests/PolishStyleCorpusExportStoreTests",
         "OSGKeyboardTests/PolishStyleLearningServiceTests",
+        "OSGKeyboardTests/PolishStyleConfidenceCalibratorTests",
         "OSGKeyboardTests/PersonalStyleLearningStateStoreTests",
         "OSGKeyboardTests/PolishStylesL10nTests",
         "OSGKeyboardTests/LLMClientTests",
@@ -183,6 +186,7 @@
         "OSGKeyboardExtTests/KeyboardUsageTypingTests",
         "OSGKeyboardExtTests/KeyboardSurfaceStateTests",
         "OSGKeyboardExtTests/KeyHitTestingTests",
+        "OSGKeyboardExtTests/PredictiveHitZoneTests",
         "OSGKeyboardExtTests/LibrimeIntegrationTests",
         "OSGKeyboardExtTests/PinyinNextKeyResolverTests",
         "OSGKeyboardExtTests/RimeSchemaGeneratorTests",
@@ -248,7 +252,10 @@
       "description": "Optional live network and physical-device smoke; excluded from all/pr by design",
       "platform": "ios",
       "tests": [
-        "OSGKeyboardTests/FlowPhysicalAudioStressTests"
+        "OSGKeyboardTests/FlowPhysicalAudioStressTests",
+        "OSGKeyboardTests/LocalASRHotwordReplayTests",
+        "OSGKeyboardTests/PersonalTermCloudProbeTests",
+        "OSGKeyboardTests/PersonalTermModelProbeTests"
       ]
     }
   },

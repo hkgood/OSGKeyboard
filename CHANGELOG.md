@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Predictive key targets**: English, full Pinyin and double Pinyin expand likely next keys into nearby gaps and key edges, including across rows. / **动态按键热区**：英文、全拼和双拼输入时，多个候选按键的热区可延伸至同排和上下排相邻字母键的间隙及键帽边缘。
+
+## [2.2.0] - 2027-01-02
+
+### Added
+- **Xiaohe Shuangpin**: Select Xiaohe in Pinyin settings, including K for ing and uai. / **小鹤双拼**：可在拼音输入设置中选择小鹤双拼，支持用 K 键输入 ing 和 uai。
+- **Apple personal hotwords**: An opt-in local recognition setting uses up to 30 personal terms per utterance and retries without hints if preparation fails. / **Apple 个人热词**：本地识别可选开启，每次听写最多使用 30 个个人词条，热词准备失败时自动回退到无提示识别。
+- **Dictation timing**: When analytics is enabled, measure recognition, polish and keyboard delivery intervals without recording text or audio in analytics. / **听写耗时**：启用分析后分阶段统计识别、润色与键盘交付耗时，统计中不含正文或音频。
+
+### Changed
+- **Polish safeguards**: Ordinary dictation falls back to minimal cleanup when local checks detect changed quantities, dates, negation or commitment. / **润色原意保护**：普通听写检测到数量、日期、否定或承诺程度变化时，回退到轻量整理的原文。
+
 ## [2.1.7] - 2026-12-13
 
 ### Added

@@ -155,9 +155,8 @@ extension PersonalDictionary.Entry {
 }
 
 extension PersonalDictionary {
-    /// One bounded, ordered list for the direct and gateway SAUC requests.
-    public func volcengineHotwords() -> [String] {
-        let ranked = effectiveEntries.sorted {
+    private static func rankedHotwordEntries(_ entries: [Entry]) -> [Entry] {
+        entries.sorted {
             if $0.hotwordPriority != $1.hotwordPriority { return $0.hotwordPriority > $1.hotwordPriority }
             if $0.usageCount != $1.usageCount { return $0.usageCount > $1.usageCount }
             let left = $0.lastUsedAt ?? $0.createdAt
@@ -165,6 +164,27 @@ extension PersonalDictionary {
             if left != right { return left > right }
             return $0.term < $1.term
         }
+    }
+
+    /// Match the local replay budget. Exclude built-ins and aliases (often misrecognitions).
+    public func applePersonalHotwords() -> [String] {
+        var words = [String]()
+        var seen = Set<String>()
+        for entry in Self.rankedHotwordEntries(entries) {
+            let word = entry.term.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard word.utf8.count <= 96, (2...32).contains(word.count),
+                  word.rangeOfCharacter(from: .controlCharacters.union(.newlines)) == nil,
+                  word.rangeOfCharacter(from: .letters) != nil,
+                  seen.insert(word.lowercased()).inserted else { continue }
+            words.append(word)
+            if words.count == 30 { break }
+        }
+        return words
+    }
+
+    /// One bounded, ordered list for the direct and gateway SAUC requests.
+    public func volcengineHotwords() -> [String] {
+        let ranked = Self.rankedHotwordEntries(effectiveEntries)
         var words = [String]()
         var seen = Set<String>()
         var bytes = 2

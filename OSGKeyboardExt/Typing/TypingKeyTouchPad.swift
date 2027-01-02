@@ -12,6 +12,7 @@ import UIKit
 
 struct TypingKeyTouchPad: UIViewRepresentable {
     var layout: TypingKeyLayout
+    var zone: PredictiveHitZone?
     var hapticIntensity: KeyboardHapticIntensity
     var onHighlightChange: (Set<String>) -> Void
     var onCommit: (TypingKeyHitTarget) -> Void
@@ -47,15 +48,15 @@ struct TypingKeyTouchPad: UIViewRepresentable {
         }
 
         func handleBegan(id: ObjectIdentifier, at point: CGPoint) {
-            apply(tracker.began(id: id, key: hit(at: point)))
+            apply(tracker.began(id: id, at: point, layout: parent.layout, zone: parent.zone))
         }
 
         func handleMoved(id: ObjectIdentifier, at point: CGPoint) {
-            apply(tracker.moved(id: id, key: hit(at: point)))
+            apply(tracker.moved(id: id, at: point, layout: parent.layout))
         }
 
         func handleEnded(id: ObjectIdentifier, at point: CGPoint) {
-            apply(tracker.ended(id: id, key: hit(at: point)))
+            apply(tracker.ended(id: id, at: point, layout: parent.layout))
         }
 
         func handleCancelled(id: ObjectIdentifier) {
@@ -63,18 +64,6 @@ struct TypingKeyTouchPad: UIViewRepresentable {
         }
 
         // MARK: - Internals
-
-        private func hit(at point: CGPoint) -> TypingKeyHitTarget? {
-            let layout = parent.layout
-            return KeyHitTesting.hitTarget(
-                rawTouch: point,
-                targets: layout.keys,
-                keyPlaneBounds: layout.keyPlaneBounds,
-                horizontalGap: layout.horizontalGap,
-                verticalGap: layout.verticalGap,
-                hitWeights: layout.hitWeights
-            )
-        }
 
         private func apply(_ effects: TypingTouchEffects) {
             if effects.stopDeleteRepeat {

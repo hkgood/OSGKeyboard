@@ -70,6 +70,10 @@ struct TypingRootView: View {
     /// Keys currently under a finger (grid-level touch pad, multi-touch).
     @State private var highlightedKeyIDs: Set<String> = []
 
+    #if DEBUG
+    @AppStorage("typing.showHitZones") private var showHitZones = false
+    #endif
+
     static func totalHeight(
         isIPad: Bool = false,
         width: CGFloat = 0,
@@ -213,6 +217,19 @@ struct TypingRootView: View {
 
             HStack(spacing: Spacing.xs) {
                 KeyboardBrandLogo(action: state.openSettings)
+                #if DEBUG
+                Button {
+                    showHitZones.toggle()
+                } label: {
+                    Image(systemName: showHitZones ? "scope" : "viewfinder")
+                        .foregroundStyle(showHitZones ? Color.green : Color.secondary)
+                        .frame(width: 32, height: 36)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Toggle typing hit zones")
+                .accessibilityIdentifier("typing.debug.hitZones")
+                #endif
                 // Globe key now lives at the bottom-left of the keyboard (matching
                 // iOS system layout); see the typingKeySurface ForEach.
 
@@ -549,11 +566,19 @@ struct TypingRootView: View {
     /// Visual keys + grid-level touch pad (Phase 1 gap fill + Phase 2
     /// down → move → up). Geometry is shared via ``TypingKeyLayoutBuilder``.
     private var typingKeySurface: some View {
-        GeometryReader { proxy in
+        // Capture the value while evaluating the observed view. Composition
+        // changes need to reach the pad even when the grid size stays fixed.
+        let scores = typing.nextLetterScores
+        #if DEBUG
+        let status = showHitZones ? predictionStatus(scores) : nil
+        #endif
+        return GeometryReader { proxy in
             let layout = makeTypingKeyLayout(size: proxy.size)
+            let zone = PredictiveHitZone(layout: layout, scores: scores)
             ZStack(alignment: .topLeading) {
                 TypingKeyTouchPad(
                     layout: layout,
+                    zone: zone,
                     hapticIntensity: state.keyboardHapticIntensity,
                     onHighlightChange: { highlightedKeyIDs = $0 },
                     onCommit: { commitTypingKey($0) },
@@ -591,9 +616,60 @@ struct TypingRootView: View {
                             .allowsHitTesting(false)
                     }
                 }
+                #if DEBUG
+                if showHitZones && typing.page == .letters {
+                    hitZoneOverlay(layout: layout, zone: zone)
+                    if let status, let space = layout.key(id: TypingKeyLayoutBuilder.BottomKeyID.space.rawValue) {
+                        Text(verbatim: status)
+                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(keyTextColor)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                            .frame(width: space.visualFrame.width - 4)
+                            .position(x: space.center.x, y: space.visualFrame.maxY - 7)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
+                #endif
             }
         }
     }
+
+    #if DEBUG
+    private func predictionStatus(_ scores: [Character: CGFloat]) -> String {
+        let mode = typing.language == .english ? "EN" : typing.schema.displayName
+        guard typing.suggestionsEnabled else { return mode + " · OFF" }
+        let ranked = scores.sorted { lhs, rhs in
+            lhs.value == rhs.value ? lhs.key < rhs.key : lhs.value > rhs.value
+        }
+        let letters = String(ranked.prefix(5).map(\.key)).uppercased()
+        return mode + " · " + (letters.isEmpty ? "—" : letters)
+    }
+
+    private func hitZoneOverlay(layout: TypingKeyLayout, zone: PredictiveHitZone?) -> some View {
+        Canvas { context, _ in
+            for key in layout.keys where key.label == ";" || (key.label.count == 1 && key.label.first?.isLetter == true) {
+                let rect = KeyHitTesting.expandedHitFrame(
+                    for: key.visualFrame, keyPlaneBounds: layout.keyPlaneBounds,
+                    horizontalGap: layout.horizontalGap, verticalGap: layout.verticalGap
+                ).offsetBy(dx: 0, dy: KeyHitTestingMetrics.intentOffsetY)
+                if let letter = key.label.lowercased().first, let score = zone?.scores[letter] {
+                    context.fill(Path(rect), with: .color(.green.opacity(0.06 + 0.42 * Double(score))))
+                }
+                context.stroke(Path(rect), with: .color(.cyan.opacity(0.75)), lineWidth: 0.7)
+            }
+            for strip in zone?.strips ?? [] {
+                context.fill(Path(strip.rect), with: .color(.orange.opacity(0.78)))
+                if !strip.intrusion.isEmpty {
+                    context.fill(Path(strip.intrusion), with: .color(.red.opacity(0.85)))
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+    #endif
 
     private func makeTypingKeyLayout(size: CGSize) -> TypingKeyLayout {
         let isIPad = state.usesIPadLayoutMetrics
@@ -640,15 +716,7 @@ struct TypingRootView: View {
                 keyWeight(label: label, index: index, rowIndex: rowIndex)
             }
         )
-        let validNext = PinyinNextKeyResolver.validNextKeys(
-            rawInput: typing.composition.rawInput,
-            schema: typing.schema,
-            language: typing.language,
-            page: typing.page
-        )
-        return layout.withHitWeights(
-            PinyinNextKeyResolver.hitWeights(for: layout.keys, validNext: validNext)
-        )
+        return layout
     }
 
     @ViewBuilder

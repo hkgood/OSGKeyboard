@@ -10,6 +10,7 @@ public enum AnalyticsEventType: String, Codable, CaseIterable, Sendable {
     case firstOpen = "FIRST_OPEN"
     case sessionStarted = "SESSION_STARTED"
     case keyboardActivated = "KEYBOARD_ACTIVATED"
+    case dictationTiming = "DICTATION_TIMING"
     case aiFeatureStarted = "AI_FEATURE_STARTED"
     case aiFeatureSucceeded = "AI_FEATURE_SUCCEEDED"
     case aiFeatureFailed = "AI_FEATURE_FAILED"
@@ -100,6 +101,7 @@ public struct AnalyticsEvent: Codable, Equatable, Sendable {
     public let executionMode: AnalyticsExecutionMode?
     public let failureCategory: AnalyticsFailureCategory?
     public let durationBucket: AnalyticsDurationBucket?
+    public let dictationTiming: DictationTiming?
 
     public init(
         clientEventId: UUID,
@@ -112,7 +114,8 @@ public struct AnalyticsEvent: Codable, Equatable, Sendable {
         feature: AnalyticsFeature? = nil,
         executionMode: AnalyticsExecutionMode? = nil,
         failureCategory: AnalyticsFailureCategory? = nil,
-        durationBucket: AnalyticsDurationBucket? = nil
+        durationBucket: AnalyticsDurationBucket? = nil,
+        dictationTiming: DictationTiming? = nil
     ) throws {
         guard AnalyticsEnvironment.isSafeVersion(appVersion),
               AnalyticsEnvironment.isSafeVersion(osVersion) else {
@@ -130,6 +133,7 @@ public struct AnalyticsEvent: Codable, Equatable, Sendable {
         self.executionMode = executionMode
         self.failureCategory = failureCategory
         self.durationBucket = durationBucket
+        self.dictationTiming = dictationTiming
 
         guard dimensionsAreAllowed else {
             throw AnalyticsModelError.invalidDimensions(eventType)
@@ -148,6 +152,7 @@ public struct AnalyticsEvent: Codable, Equatable, Sendable {
         case executionMode
         case failureCategory
         case durationBucket
+        case dictationTiming
     }
 
     public init(from decoder: Decoder) throws {
@@ -189,7 +194,8 @@ public struct AnalyticsEvent: Codable, Equatable, Sendable {
             durationBucket: try container.decodeIfPresent(
                 AnalyticsDurationBucket.self,
                 forKey: .durationBucket
-            )
+            ),
+            dictationTiming: try container.decodeIfPresent(DictationTiming.self, forKey: .dictationTiming)
         )
     }
 
@@ -209,9 +215,12 @@ public struct AnalyticsEvent: Codable, Equatable, Sendable {
         try container.encodeIfPresent(executionMode, forKey: .executionMode)
         try container.encodeIfPresent(failureCategory, forKey: .failureCategory)
         try container.encodeIfPresent(durationBucket, forKey: .durationBucket)
+        try container.encodeIfPresent(dictationTiming, forKey: .dictationTiming)
     }
 
     private var dimensionsAreAllowed: Bool {
+        guard (dictationTiming != nil) == (eventType == .dictationTiming),
+              dictationTiming == nil || surface == .keyboard else { return false }
         let present = DimensionSet(
             acquisitionChannel: acquisitionChannel != nil,
             feature: feature != nil,
@@ -341,6 +350,11 @@ private extension AnalyticsEventType {
                     durationBucket: false
                 )
             ]
+        case .dictationTiming:
+            return [DimensionSet(
+                acquisitionChannel: false, feature: false, executionMode: true,
+                failureCategory: false, durationBucket: false
+            )]
         case .aiFeatureStarted:
             return [
                 DimensionSet(
@@ -416,7 +430,7 @@ enum AnalyticsWireDate {
     }
 }
 
-private enum AnalyticsCodableAllowlist {
+enum AnalyticsCodableAllowlist {
     static func rejectUnknownKeys(
         in decoder: Decoder,
         allowed: Set<String>

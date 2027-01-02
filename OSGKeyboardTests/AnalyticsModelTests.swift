@@ -46,8 +46,64 @@ final class AnalyticsModelTests: XCTestCase {
         XCTAssertFalse(object.keys.contains("text"))
         XCTAssertEqual(
             Set(Mirror(reflecting: event).children.compactMap(\.label)),
-            Set(object.keys).union(["acquisitionChannel"])
+            Set(object.keys).union(["acquisitionChannel", "dictationTiming"])
         )
+    }
+
+    func testDictationTimingUsesMatchedMonotonicBoundariesAndOnlyExportsDurations() throws {
+        let processing = DictationProcessingMarks(
+            mode: .local, recognized: 12_900_000, batchFallback: true, polishPath: .managed
+        )
+        let delivery = DictationDeliveryMarks(stopped: 10_000_000, inserted: 31_200_000, usedRaw: false)
+        let timing = try XCTUnwrap(processing.finished(at: 18_100_000, path: .skipped).timing(for: delivery))
+        XCTAssertEqual(timing.stopToAsrMs, 2)
+        XCTAssertEqual(timing.polishMs, 6)
+        XCTAssertEqual(timing.deliveryMs, 13)
+        XCTAssertEqual(timing.totalMs, 21)
+        XCTAssertEqual(timing.polishPath, .skipped)
+        XCTAssertEqual(timing.delivery, .final)
+        XCTAssertTrue(timing.batchFallback)
+        let event = try AnalyticsEvent(
+            clientEventId: UUID(), eventType: .dictationTiming,
+            occurredAt: Date(timeIntervalSince1970: 1_700_000_000), surface: .keyboard,
+            appVersion: "2.1.7", osVersion: "26.0", executionMode: processing.mode, dictationTiming: timing
+        )
+        let data = try JSONEncoder().encode(event)
+        XCTAssertEqual(try JSONDecoder().decode(AnalyticsEvent.self, from: data), event)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        var fields = try XCTUnwrap(object["dictationTiming"] as? [String: Any])
+        XCTAssertEqual(Set(fields.keys), [
+            "stopToAsrMs", "polishMs", "deliveryMs", "totalMs", "batchFallback", "polishPath", "delivery"
+        ])
+        fields["text"] = "unexpected"
+        XCTAssertThrowsError(try JSONDecoder().decode(
+            DictationTiming.self, from: JSONSerialization.data(withJSONObject: fields)
+        ))
+        fields["text"] = nil
+        fields["totalMs"] = 100
+        XCTAssertThrowsError(try JSONDecoder().decode(
+            DictationTiming.self, from: JSONSerialization.data(withJSONObject: fields)
+        ))
+    }
+
+    func testDictationTimingDropsInvalidMarksAndSeparatesRawRecovery() throws {
+        let marks = DictationProcessingMarks(
+            mode: .managed, recognized: 3_000_000, batchFallback: false, polishPath: .byok
+        )
+        let ack = DictationDeliveryMarks(stopped: 0, inserted: 5_000_000, usedRaw: false)
+        XCTAssertNil(marks.timing(for: ack))
+        XCTAssertNil(marks.finished(at: 1).timing(for: ack))
+        XCTAssertNil(marks.finished(at: 6_000_000).timing(for: ack))
+        let raw = DictationDeliveryMarks(stopped: 0, inserted: 5_000_000, usedRaw: true)
+        XCTAssertEqual(marks.timing(for: raw)?.delivery, .raw)
+        XCTAssertEqual(marks.timing(for: raw)?.polishMs, 2)
+        XCTAssertEqual(marks.finished(at: 4_000_000, usedRaw: true).timing(for: ack)?.delivery, .raw)
+        XCTAssertNil(marks.timing(for: .init(stopped: 0, inserted: UInt64.max, usedRaw: true)))
+        XCTAssertThrowsError(try AnalyticsEvent(
+            clientEventId: UUID(), eventType: .dictationTiming, occurredAt: Date(),
+            surface: .app, appVersion: "2.1.7", osVersion: "26.0",
+            executionMode: .managed, dictationTiming: marks.timing(for: raw)
+        ))
     }
 
     func testUnknownFieldsAreRejectedAtEveryWireEnvelope() throws {

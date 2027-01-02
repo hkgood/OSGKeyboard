@@ -538,6 +538,31 @@ final class FlowSessionBridgeTests: XCTestCase {
         XCTAssertNil(FlowSessionBridge.latestResult(defaults: defaults))
     }
 
+    func testKeyboardAndHostTimingMarksSurviveMailboxRoundTrip() throws {
+        let defaults = makeDefaults()
+        let result = FlowResult(
+            sessionId: UUID(), utteranceId: UUID(), commandSeq: 44, status: .final,
+            processingMarks: DictationProcessingMarks(
+                mode: .byok, recognized: 151_000_000, batchFallback: true, polishPath: .managed
+            ).finished(at: 201_000_000)
+        )
+        FlowSessionBridge.writeResult(result, defaults: defaults)
+        let processing = try XCTUnwrap(FlowSessionBridge.latestResult(defaults: defaults)?.processingMarks)
+        let ack = FlowAck(
+            sessionId: result.sessionId, utteranceId: result.utteranceId, commandSeq: 44,
+            deliveryMarks: .init(stopped: 1_000_000, inserted: 225_000_000, usedRaw: false)
+        )
+        FlowSessionBridge.writeAck(ack, defaults: defaults)
+        let delivery = try XCTUnwrap(FlowSessionBridge.latestAck(defaults: defaults)?.deliveryMarks)
+        let timing = try XCTUnwrap(processing.timing(for: delivery))
+        XCTAssertEqual(processing.mode, .byok)
+        XCTAssertEqual(timing.polishPath, .managed)
+        XCTAssertEqual(timing.stopToAsrMs, 150)
+        XCTAssertEqual(timing.polishMs, 50)
+        XCTAssertEqual(timing.deliveryMs, 24)
+        XCTAssertEqual(timing.totalMs, 224)
+    }
+
     func testFlowAckRoundTrip() {
         let defaults = makeDefaults()
         let ack = FlowAck(

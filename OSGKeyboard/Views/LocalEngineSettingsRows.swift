@@ -7,6 +7,7 @@
 //   `DictationTranscriber` (nothing to download).
 // - Post-ASR polish uses the LLM provider / API key configured in Settings.
 
+import OSGKeyboardHostSupport
 import OSGKeyboardShared
 import SwiftUI
 
@@ -14,12 +15,27 @@ import SwiftUI
 
 struct LocalModelsGroup: View {
     @Environment(\.themePalette) private var palette: ThemePalette
+    @AppStorage(ASRServiceFactory.applePersonalHotwordsKey) private var personalHotwords = false
 
     @ObservedObject var config: ProviderConfig
 
     var body: some View {
         VStack(spacing: 0) {
             speechRow
+            Divider().background(palette.divider)
+            Toggle(isOn: $personalHotwords) {
+                VStack(alignment: .leading, spacing: Spacing.xxs) {
+                    Text(AppL10n.string("settings.localModels.personalHotwords.title"))
+                        .font(TypeStyle.body)
+                        .foregroundStyle(palette.textPrimary)
+                    Text(AppL10n.string("settings.localModels.personalHotwords.subtitle"))
+                        .font(TypeStyle.caption2)
+                        .foregroundStyle(palette.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .tint(palette.accent)
+            .settingsListRow()
             Divider().background(palette.divider)
             polishRow
 #if DEBUG

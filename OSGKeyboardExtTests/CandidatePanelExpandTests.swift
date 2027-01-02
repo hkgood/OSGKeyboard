@@ -6,6 +6,41 @@ import XCTest
 
 @MainActor
 final class CandidatePanelExpandTests: XCTestCase {
+    func testFullPinyinTargetsUseRawInputAndTrackPage() {
+        let previous = TypingInputConfiguration.shared.schema
+        defer { TypingInputConfiguration.shared.schema = previous }
+        TypingInputConfiguration.shared.schema = .fullPinyin
+        let engine = StubRimeEngine()
+        let typing = TypingSessionController(engine: { engine })
+        _ = typing.handleKey("z")
+        engine.nextComposition = TypingComposition(preedit: "zho n", rawInput: "zhon")
+        _ = typing.handleKey("⌫")
+        XCTAssertEqual(typing.nextLetterScores, ["g": 1])
+        typing.setPage(.numbers)
+        XCTAssertTrue(typing.nextLetterScores.isEmpty)
+        typing.setPage(.letters)
+        engine.nextComposition = TypingComposition(preedit: "zh", rawInput: "zh")
+        _ = typing.handleKey("⌫")
+        XCTAssertEqual(Set(typing.nextLetterScores.keys), Set("aeiou"))
+    }
+
+    func testMissingRawKeysUseOnlySpellingAndRespectExplicitBoundary() {
+        let previous = TypingInputConfiguration.shared.schema
+        defer { TypingInputConfiguration.shared.schema = previous }
+        TypingInputConfiguration.shared.schema = .fullPinyin
+        let engine = StubRimeEngine()
+        let typing = TypingSessionController(engine: { engine })
+        _ = typing.handleKey("z")
+        engine.nextComposition = TypingComposition(preedit: "zho n")
+        _ = typing.handleKey("⌫")
+        XCTAssertEqual(typing.nextLetterScores, ["g": 1])
+        for value in ["中zhon", "zhon'", ""] {
+            engine.nextComposition = TypingComposition(preedit: value)
+            _ = typing.handleKey("⌫")
+            XCTAssertTrue(typing.nextLetterScores.isEmpty)
+        }
+    }
+
     func testDefaultConfigPageSizeMatchesExpandPool() {
         let yaml = RimeSchemaGenerator.defaultConfiguration()
         XCTAssertTrue(yaml.contains("page_size: 100"))

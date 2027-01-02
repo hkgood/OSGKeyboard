@@ -8,11 +8,17 @@ import Foundation
 public enum PolishViolation: Equatable, Sendable {
     case missingDictionaryTerms([String])
     case missingIdentifiers([String])
+    case changedNumericFacts
+    case changedNegation
+    case changedCommitment
 
     public var logLabel: String {
         switch self {
         case .missingDictionaryTerms(let values): return "dictionary:\(values.count)"
         case .missingIdentifiers(let values): return "identifier:\(values.count)"
+        case .changedNumericFacts: return "numeric"
+        case .changedNegation: return "negation"
+        case .changedCommitment: return "commitment"
         }
     }
 }
@@ -25,7 +31,8 @@ public enum PolishOutputValidator {
     ) -> [PolishViolation] {
         var violations: [PolishViolation] = []
 
-        let missingTerms = dictionary.effectiveEntries.compactMap { entry -> String? in
+        let entries = dictionary.effectiveEntries
+        let missingTerms = entries.compactMap { entry -> String? in
             let variants = [entry.term] + entry.aliases
             let appeared = variants.contains {
                 input.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil
@@ -44,6 +51,20 @@ public enum PolishOutputValidator {
             violations.append(.missingIdentifiers(missingIdentifiers))
         }
 
+        guard violations.isEmpty, input != output else { return violations }
+
+        // Dictionary corrections such as k8s → Kubernetes can legitimately remove digits.
+        var canonicalInput = input
+        for entry in entries where !entry.aliases.isEmpty && output.contains(entry.term) {
+            for alias in entry.aliases where !alias.isEmpty && !entry.term.localizedCaseInsensitiveContains(alias) {
+                canonicalInput = canonicalInput.replacingOccurrences(of: alias, with: entry.term, options: .caseInsensitive)
+            }
+        }
+        let before = PolishFactSignature(canonicalInput)
+        let after = PolishFactSignature(output)
+        if before.numbers != after.numbers { violations.append(.changedNumericFacts) }
+        if before.negations != after.negations { violations.append(.changedNegation) }
+        if before.commitments != after.commitments { violations.append(.changedCommitment) }
         return violations
     }
 

@@ -20,6 +20,7 @@ public struct FlowAck: Codable, Equatable, Sendable {
     public let revision: Int64?
     public let deliveryOutcome: DeliveryOutcome?
     public let consumedAt: TimeInterval
+    public let deliveryMarks: DictationDeliveryMarks?
 
     public init(
         protocolVersion: Int = 1,
@@ -29,7 +30,8 @@ public struct FlowAck: Codable, Equatable, Sendable {
         hostGeneration: String? = nil,
         revision: Int64? = nil,
         deliveryOutcome: DeliveryOutcome? = nil,
-        consumedAt: TimeInterval = Date().timeIntervalSince1970
+        consumedAt: TimeInterval = Date().timeIntervalSince1970,
+        deliveryMarks: DictationDeliveryMarks? = nil
     ) {
         self.protocolVersion = protocolVersion
         self.sessionId = sessionId
@@ -39,5 +41,6 @@ public struct FlowAck: Codable, Equatable, Sendable {
         self.revision = revision
         self.deliveryOutcome = deliveryOutcome
         self.consumedAt = consumedAt
+        self.deliveryMarks = deliveryMarks
     }
 }
