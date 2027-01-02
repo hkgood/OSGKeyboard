@@ -31,6 +31,28 @@ final class RimeSchemaGeneratorTests: XCTestCase {
         }
     }
 
+    func testXiaoheDoublePinyinMapping() {
+        let yaml = RimeSchemaGenerator.schema(
+            for: .xiaoheDoublePinyin,
+            fuzzyPairs: []
+        )
+        XCTAssertTrue(yaml.contains("xform/^sh/U/"))
+        XCTAssertTrue(yaml.contains("xform/^ch/I/"))
+        XCTAssertTrue(yaml.contains("xform/^zh/V/"))
+        // Xiaohe has no semicolon key: ing/uai share K.
+        XCTAssertTrue(yaml.contains("xform/(.)ing$/$1K/"))
+        XCTAssertTrue(yaml.contains("xform/(.)uai$/$1K/"))
+        XCTAssertFalse(yaml.contains("xform/ing$/;/"))
+        XCTAssertFalse(yaml.contains("zyxwvutsrqponmlkjihgfedcba;"))
+        // Zero-initial shape: a->aa, ai->ai, ang->ah.
+        XCTAssertTrue(yaml.contains("derive/^([aoe])([ioun])$/$1$1$2/"))
+        XCTAssertTrue(yaml.contains("xform/^([aoe])(ng)?$/$1$1$2/"))
+        XCTAssertTrue(
+            RimeSchemaGenerator.defaultConfiguration()
+                .contains("osg_double_pinyin_xiaohe")
+        )
+    }
+
     func testFuzzyRulesPrecedeDoublePinyinTransforms() throws {
         let yaml = RimeSchemaGenerator.schema(
             for: .microsoftDoublePinyin,
@@ -63,7 +85,11 @@ final class RimeSchemaGeneratorTests: XCTestCase {
     func testZhAbbrevIsFullPinyinOnly() {
         let full = RimeSchemaGenerator.schema(for: .fullPinyin, fuzzyPairs: [])
         XCTAssertTrue(full.contains("abbrev/^([zcs]h).+$/$1/"))
-        for schema in [TypingInputSchema.microsoftDoublePinyin, .sogouDoublePinyin] {
+        for schema in [
+            TypingInputSchema.microsoftDoublePinyin,
+            .sogouDoublePinyin,
+            .xiaoheDoublePinyin
+        ] {
             let yaml = RimeSchemaGenerator.schema(for: schema, fuzzyPairs: [])
             XCTAssertFalse(
                 yaml.contains("abbrev/^([zcs]h).+$/$1/"),

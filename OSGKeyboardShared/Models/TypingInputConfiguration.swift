@@ -11,6 +11,7 @@ public enum TypingInputSchema: String, CaseIterable, Identifiable, Codable, Send
     case fullPinyin = "osg_pinyin"
     case microsoftDoublePinyin = "osg_double_pinyin_mspy"
     case sogouDoublePinyin = "osg_double_pinyin_sogou"
+    case xiaoheDoublePinyin = "osg_double_pinyin_xiaohe"
 
     public var id: String { rawValue }
 
@@ -19,6 +20,7 @@ public enum TypingInputSchema: String, CaseIterable, Identifiable, Codable, Send
         case .fullPinyin: return "全"
         case .microsoftDoublePinyin: return "微"
         case .sogouDoublePinyin: return "搜"
+        case .xiaoheDoublePinyin: return "鹤"
         }
     }
 
@@ -28,6 +30,7 @@ public enum TypingInputSchema: String, CaseIterable, Identifiable, Codable, Send
         case .fullPinyin: return "全拼"
         case .microsoftDoublePinyin: return "微软双拼"
         case .sogouDoublePinyin: return "搜狗双拼"
+        case .xiaoheDoublePinyin: return "小鹤双拼"
         }
     }
 
@@ -37,6 +40,7 @@ public enum TypingInputSchema: String, CaseIterable, Identifiable, Codable, Send
         case .fullPinyin: return "typing.schema.fullPinyin"
         case .microsoftDoublePinyin: return "typing.schema.microsoftDoublePinyin"
         case .sogouDoublePinyin: return "typing.schema.sogouDoublePinyin"
+        case .xiaoheDoublePinyin: return "typing.schema.xiaoheDoublePinyin"
         }
     }
 }
